@@ -74,7 +74,8 @@ Single Gradle module at repository root: `src/main/java/de/itoast/pairingtimer/`
 ### Implementation for User Story 2
 
 - [X] T008 (after T006) [US2] Add legibility and alignment probes to `src/test/java/de/itoast/pairingtimer/theme/SwissThemeTest.java`: (a) contrast probe — at the smallest supported square size the hand's rendered pixels differ clearly from the dial pixels along the hand ray (FR-005, SC-004, CS6); (b) resize-alignment probe — at wide and tall bounds the hand's pivot pixels coincide with the dial center and the hand stays along the expected ray (FR-005, US2 acceptance 3). Both headless per Constitution IV.
-- [ ] T009 [US2] User-confirmed visual validation on `DISPLAY=:0` (quickstart Q4/Q5, results recorded): `./gradlew jar` then `DISPLAY=:0 java -jar build/libs/PairingTimer.jar 30 10 4 5`, Theme → Swiss, start countdown — confirm exactly one hand in every state (SC-001), Swiss-wristwatch recognition maintained vs. the previous release (SC-003), hand legible at the smallest size (SC-004), and hand stays centered/aligned while resizing wide/tall mid-countdown. Record confirmations in the commit message or feature notes.
+- [X] T009 [US2] User-confirmed visual validation on `DISPLAY=:0` (quickstart Q4/Q5, results recorded): `./gradlew jar` then `DISPLAY=:0 java -jar build/libs/PairingTimer.jar 30 10 4 5`, Theme → Swiss, start countdown — confirm exactly one hand in every state (SC-001), Swiss-wristwatch recognition maintained vs. the previous release (SC-003), hand legible at the smallest size (SC-004), and hand stays centered/aligned while resizing wide/tall mid-countdown. Record confirmations in the commit message or feature notes.
+  - Confirmed 2026-12-14 by the user ("T009 alles gut"): Q4 and Q5 all pass — one hand per state, Swiss recognition, legibility at 400×400, resize alignment.
 
 **Checkpoint**: US2 validated — clean, legible, recognizable Swiss watch; hand geometry proven at all sizes.
 
@@ -88,7 +89,7 @@ Single Gradle module at repository root: `src/main/java/de/itoast/pairingtimer/`
 
 ### Verification for User Story 3
 
-- [ ] T010 [US3] Automated non-regression gate (quickstart Q1/Q7): `./gradlew clean build` with the `TimerPanelTest` recorded draw-call log **unmodified on disk** (`git diff --exit-code src/test/java/de/itoast/pairingtimer/TimerPanelTest.java` must be empty — CS4); run `jar tf build/libs/PairingTimer.jar | grep -i swiss` (sprite bundled at `de/itoast/pairingtimer/theme/swiss/watch-dial.png`, no `tools/` entries — CS7); `git diff --exit-code build.gradle.kts` (empty — zero build/dependency change, CS7). Any failure here blocks the feature.
+- [X] T010 [US3] Automated non-regression gate (quickstart Q1/Q7): `./gradlew clean build` with the `TimerPanelTest` recorded draw-call log **unmodified on disk** (`git diff --exit-code src/test/java/de/itoast/pairingtimer/TimerPanelTest.java` must be empty — CS4); run `jar tf build/libs/PairingTimer.jar | grep -i swiss` (sprite bundled at `de/itoast/pairingtimer/theme/swiss/watch-dial.png`, no `tools/` entries — CS7); `git diff --exit-code build.gradle.kts` (empty — zero build/dependency change, CS7). Any failure here blocks the feature.
 - [ ] T011 (after T010) [US3] User-confirmed behavioral validation on `DISPLAY=:0` (quickstart Q6, results recorded): (a) mid-countdown switch Classic ↔ Swiss — countdown continues without reset or interruption (SC-006); (b) quit and relaunch — chosen theme persists, startup/menu/readout behave as before (FR-008); (c) Classic side-by-side vs. previous release — visually unchanged (SC-005).
 
 **Checkpoint**: All three stories complete; 002 behavior provably non-regressed.
