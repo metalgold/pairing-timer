@@ -14,6 +14,11 @@ public class PairingDurationMenuItem extends JRadioButtonMenuItem {
         this.number = number;
         this.timerConfiguration = timerConfiguration;
         addActionListener(createActionListener());
+        // Sync the ButtonModel from the live configuration: Swing's check icon
+        // (MetalIconFactory$RadioButtonMenuItemIcon) reads getModel().isSelected(),
+        // NOT the overridden isSelected(), so without this the default entry
+        // shows no check mark at startup. Clicks stay exclusive via ButtonGroup.
+        setSelected(isSelected());
     }
 
     @Override

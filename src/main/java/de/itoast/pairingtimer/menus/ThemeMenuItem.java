@@ -39,6 +39,10 @@ public class ThemeMenuItem extends JRadioButtonMenuItem {
         this.themeCatalog = Objects.requireNonNull(themeCatalog, "themeCatalog");
         this.themeSettings = Objects.requireNonNull(themeSettings, "themeSettings");
         addActionListener(createAction());
+        // Sync the ButtonModel: the LAF check icon reads getModel().isSelected(),
+        // not the overridden isSelected() (see PairingDurationMenuItem). The
+        // override stays — it is the live source of truth for FR-011/tests.
+        setSelected(isSelected());
     }
 
     @Override

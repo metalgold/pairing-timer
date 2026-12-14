@@ -14,12 +14,18 @@ public class MaxPairingSessionsMenuItem extends JRadioButtonMenuItem {
         number = 0;
         this.timerConfiguration = timerConfiguration;
         this.addActionListener(createUnlimitedAction(timerConfiguration));
+        // Sync the ButtonModel: the LAF check icon reads getModel().isSelected(),
+        // not the overridden isSelected() (see PairingDurationMenuItem).
+        setSelected(isSelected());
     }
 
     public MaxPairingSessionsMenuItem(final int number, final TimerConfiguration timerConfiguration) {
         this.number = number;
         this.timerConfiguration = timerConfiguration;
         this.addActionListener(createAction(number, timerConfiguration));
+        // Sync the ButtonModel: the LAF check icon reads getModel().isSelected(),
+        // not the overridden isSelected() (see PairingDurationMenuItem).
+        setSelected(isSelected());
     }
 
     @Override

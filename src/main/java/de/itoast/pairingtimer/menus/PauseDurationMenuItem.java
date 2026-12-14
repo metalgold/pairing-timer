@@ -14,6 +14,9 @@ public class PauseDurationMenuItem extends JRadioButtonMenuItem {
         this.number = number;
         this.timerConfiguration = timerConfiguration;
         addActionListener(createAction());
+        // Sync the ButtonModel: the LAF check icon reads getModel().isSelected(),
+        // not the overridden isSelected() (see PairingDurationMenuItem).
+        setSelected(isSelected());
     }
 
     @Override

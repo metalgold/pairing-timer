@@ -14,6 +14,9 @@ public class MaxPairingSessionsBeforePauseMenuItem extends JRadioButtonMenuItem 
         this.number = number;
         this.timerConfiguration = timerConfiguration;
         addActionListener(createActionListener());
+        // Sync the ButtonModel: the LAF check icon reads getModel().isSelected(),
+        // not the overridden isSelected() (see PairingDurationMenuItem).
+        setSelected(isSelected());
     }
 
     public ActionListener createActionListener() {
