@@ -40,7 +40,9 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
  * (data-model DM1: exactly one shadow-fill + one hand-fill per frame, CS1)
  * and pins the read-only timer contract (CS2). 003 T006 adds real
  * {@code BufferedImage} pixel probes proving the DM1 angle mapping
- * headlessly (CS2, CS3, quickstart Q3).</p>
+ * headlessly (CS2, CS3, quickstart Q3). 003 T008 adds the US2 legibility
+ * probes: WCAG contrast against the light dial at the smallest supported
+ * size and resize alignment across square/wide/tall bounds (CS6, SC-004).</p>
  */
 public class SwissThemeTest extends Graphics2D {
     private StringBuilder paintingResult = new StringBuilder("");
@@ -285,12 +287,17 @@ public class SwissThemeTest extends Graphics2D {
         verifyNoMoreInteractions(idleTimer);
     }
 
-    /** Renders the Swiss theme onto a real headless BufferedImage (Constitution IV). */
+    /** Renders the Swiss theme at the smallest supported window (Constitution IV). */
     private BufferedImage renderOnRealImage(AngleTimer timer) {
-        BufferedImage image = new BufferedImage(400, 400, BufferedImage.TYPE_INT_RGB);
+        return renderOnRealImage(timer, new Rectangle(0, 0, 400, 400));
+    }
+
+    /** Renders the Swiss theme onto a real headless BufferedImage (Constitution IV). */
+    private BufferedImage renderOnRealImage(AngleTimer timer, Rectangle bounds) {
+        BufferedImage image = new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
         try {
-            swiss.draw(g, timer, new Rectangle(0, 0, 400, 400), "");
+            swiss.draw(g, timer, bounds, "");
         } finally {
             g.dispose();
         }
@@ -347,6 +354,132 @@ public class SwissThemeTest extends Graphics2D {
         return Math.abs(((rgb >> 16) & 255) - 24)
                 + Math.abs(((rgb >> 8) & 255) - 42)
                 + Math.abs((rgb & 255) - 100);
+    }
+
+    /**
+     * 003 T008a (FR-005, SC-004, CS6): legibility at the smallest supported
+     * window size (400x400 — {@code TimerFrame.setMinimumSize}). Along the
+     * hand ray at every 45 degrees, the hand pixels must contrast clearly
+     * with the adjacent light-dial pixels: WCAG 2.1 relative-luminance
+     * ratio >= 4.5:1 (AA). Measured minimum is 4.67:1 at the darkest
+     * sunray facet (angle 90, f=0.40, d=-2), so the gate carries the real
+     * margin; the dial guard below proves each comparison is against the
+     * light dial, never against the hand, its shadow, or a dial element.
+     */
+    @Test
+    public void handContrastsClearlyWithTheLightDialAtSmallestSize() {
+        // 400x400 -> square (10,5,390,390), pivot (205,200),
+        // tipR = 0.28 * 390; f <= 0.55 keeps the samples inside the kite
+        // (it narrows towards the tip — same rationale as assertHandOnRay).
+        Rectangle square = new Rectangle(10, 5, 390, 390);
+        double globalMin = Double.MAX_VALUE;
+        String worstAt = "";
+        for (double angle : new double[]{0, 45, 90, 135, 180, 225, 270, 315}) {
+            BufferedImage image = renderOnRealImage(timer(angle));
+            for (double f : new double[]{0.40, 0.55}) {
+                for (double d : new double[]{-2, 2}) {
+                    int hand = pixel(image, square, angle, f, d);
+                    assertTrue(bluedSteelDistance(hand) <= 48,
+                            "hand must be blued steel at angle " + angle + ", f=" + f
+                                    + ", d=" + d + " but was " + Integer.toHexString(hand));
+                    // adjacent reference on the same side, 12px off the axis
+                    int dial = pixel(image, square, angle, f, 6 * d);
+                    assertTrue(bluedSteelDistance(dial) > 120,
+                            "contrast reference must be light dial at angle " + angle
+                                    + ", f=" + f + ", d=" + (6 * d)
+                                    + " but was " + Integer.toHexString(dial));
+                    double ratio = wcagContrast(hand, dial);
+                    if (ratio < globalMin) {
+                        globalMin = ratio;
+                        worstAt = "angle " + angle + ", f=" + f + ", d=" + d;
+                    }
+                }
+            }
+        }
+        assertTrue(globalMin >= 4.5,
+                "WCAG AA contrast 4.5:1 required against the light dial (SC-004), worst was "
+                        + globalMin + " at " + worstAt);
+    }
+
+    /**
+     * 003 T008b (FR-005, US2 acceptance 3, CS6): resize alignment. Square,
+     * wide (800x400) and tall (400x800) bounds all produce the same 390px
+     * centered square, so a 241x241 window around each dial center — large
+     * enough to contain the whole hand (tip radius 0.28*390 = 109.2 < 120) —
+     * must be pixel-identical across shapes. That identity proves the hand
+     * pivot coincides with the dial center at every window shape; the ray
+     * assertions then prove the hand still lies on the expected ray in wide
+     * and tall, sampled through each shape's own square center.
+     */
+    @Test
+    public void resizeKeepsHandPivotedOnTheDialCenterAndOnRay() {
+        Rectangle[] boundsSet = {new Rectangle(0, 0, 400, 400), new Rectangle(0, 0, 800, 400),
+                new Rectangle(0, 0, 400, 800)};
+        Rectangle[] squareSet = {new Rectangle(10, 5, 390, 390), new Rectangle(210, 5, 390, 390),
+                new Rectangle(5, 210, 390, 390)};
+        int radius = 120; // window half-width: contains the whole hand
+
+        for (double angle : new double[]{0, 90, 135, 270}) {
+            BufferedImage[] images = new BufferedImage[boundsSet.length];
+            for (int i = 0; i < boundsSet.length; i++) {
+                images[i] = renderOnRealImage(timer(angle), boundsSet[i]);
+            }
+            int mismatches = 0;
+            int[] firstMismatch = null; // {dx, dy, square, wide, tall}
+            for (int dy = -radius; dy <= radius; dy++) {
+                for (int dx = -radius; dx <= radius; dx++) {
+                    int pSquare = images[0].getRGB(
+                            (int) squareSet[0].getCenterX() + dx, (int) squareSet[0].getCenterY() + dy);
+                    int pWide = images[1].getRGB(
+                            (int) squareSet[1].getCenterX() + dx, (int) squareSet[1].getCenterY() + dy);
+                    int pTall = images[2].getRGB(
+                            (int) squareSet[2].getCenterX() + dx, (int) squareSet[2].getCenterY() + dy);
+                    if (pSquare != pWide || pSquare != pTall) {
+                        mismatches++;
+                        if (firstMismatch == null) {
+                            firstMismatch = new int[]{dx, dy, pSquare, pWide, pTall};
+                        }
+                    }
+                }
+            }
+            assertEquals(0, mismatches,
+                    "the 241x241 window around the dial center must be pixel-identical across "
+                            + "square/wide/tall at angle " + angle
+                            + (firstMismatch == null ? ""
+                                    : " — first mismatch at dx=" + firstMismatch[0] + ", dy=" + firstMismatch[1]
+                                    + ": square=" + Integer.toHexString(firstMismatch[2])
+                                    + ", wide=" + Integer.toHexString(firstMismatch[3])
+                                    + ", tall=" + Integer.toHexString(firstMismatch[4])));
+        }
+
+        // The hand stays on the expected ray in wide/tall too (CS6: centered,
+        // scaled, aligned at every window aspect).
+        assertHandOnRay(renderOnRealImage(timer(90.0), new Rectangle(0, 0, 800, 400)),
+                new Rectangle(210, 5, 390, 390), 90.0, "wide 800x400 at angle 90");
+        assertHandOnRay(renderOnRealImage(timer(90.0), new Rectangle(0, 0, 400, 800)),
+                new Rectangle(5, 210, 390, 390), 90.0, "tall 400x800 at angle 90");
+    }
+
+    /** WCAG 2.1 relative-luminance contrast ratio between two rendered pixels (T008a). */
+    private static double wcagContrast(int rgbA, int rgbB) {
+        double luminanceA = relativeLuminance(rgbA);
+        double luminanceB = relativeLuminance(rgbB);
+        double lighter = Math.max(luminanceA, luminanceB);
+        double darker = Math.min(luminanceA, luminanceB);
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    /** WCAG 2.1 relative luminance of a rendered pixel (T008a). */
+    private static double relativeLuminance(int rgb) {
+        return 0.2126 * wcagChannelLuminance((rgb >> 16) & 255)
+                + 0.7152 * wcagChannelLuminance((rgb >> 8) & 255)
+                + 0.0722 * wcagChannelLuminance(rgb & 255);
+    }
+
+    /** WCAG 2.1 linearization of one 8-bit channel (T008a). */
+    private static double wcagChannelLuminance(int channel8Bit) {
+        double c = channel8Bit / 255.0;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
     }
 
     @Test
