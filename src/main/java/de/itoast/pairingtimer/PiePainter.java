@@ -9,7 +9,7 @@ public class PiePainter implements Serializable {
     public PiePainter() {
     }
 
-    void draw(Graphics graphics, AngleTimer angleTimer, Rectangle bounds, String remainingTime) {
+    public void draw(Graphics graphics, AngleTimer angleTimer, Rectangle bounds, String remainingTime) {
         Graphics2D g2 = initGraphics(graphics);
         drawTheBackground(g2, bounds);
         drawPie(g2, angleTimer, bounds);
