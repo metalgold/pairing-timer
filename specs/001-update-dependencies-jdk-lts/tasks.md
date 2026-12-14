@@ -25,9 +25,9 @@ description: "Task list for feature 001-update-dependencies-jdk-lts"
 
 **Purpose**: Environment prerequisites and repo hygiene — nothing builds without these.
 
-- [ ] T001 Install JDK 25 LTS (latest update, 25.0.5.1 at research time) on the dev machine; verify `java -version` reports 25.x (dev machine currently has 21.0.13.1; Gradle toolchain per research.md R1)
-- [ ] T002 [P] Install a local Gradle 9.x distribution (one-time, for wrapper generation only; after T006 `./gradlew` is self-sufficient per FR-011 — no Gradle needed afterwards)
-- [ ] T003 [P] Add `.gradle/` and `build/` to `.gitignore`, keeping existing `.idea`, `target`, `*.iml` entries (data-model.md D8; quickstart.md Q1)
+- [X] T001 Install JDK 25 LTS (latest update, 25.0.5.1 at research time) on the dev machine; verify `java -version` reports 25.x (dev machine currently has 21.0.13.1; Gradle toolchain per research.md R1)
+- [X] T002 [P] Install a local Gradle 9.x distribution (one-time, for wrapper generation only; after T006 `./gradlew` is self-sufficient per FR-011 — no Gradle needed afterwards)
+- [X] T003 [P] Add `.gradle/` and `build/` to `.gitignore`, keeping existing `.idea`, `target`, `*.iml` entries (data-model.md D8; quickstart.md Q1)
 
 ---
 
@@ -37,8 +37,8 @@ description: "Task list for feature 001-update-dependencies-jdk-lts"
 
 **⚠️ CRITICAL**: No user story build validation can pass until this phase is complete.
 
-- [ ] T004 Amend `.specify/memory/constitution.md` to **v2.0.0** (MAJOR): Principle II baseline Java 7 → Java 25 LTS; Technology Stack Maven → Gradle 9.9.4 (Kotlin DSL, wrapper), launch4j/osxappbundle → jpackage (JDK-built-in), JUnit 4.9/Mockito 1.9 → JUnit Jupiter 6.1.3/Mockito 5.25.0; workflow commands `mvn` → `./gradlew`; record rationale + migration note per governance (data-model.md D9; FR-007; invariant I6: this commit must land before or with the build migration)
-- [ ] T005 [P] Migrate `src/test/java/de/itoast/pairingtimer/TimerPanelTest.java` from JUnit 4 to Jupiter — imports and annotations only (`org.junit.Before` → `org.junit.jupiter.api.BeforeEach`, `org.junit.Test` → `org.junit.jupiter.api.Test`, `junit.framework.Assert.assertEquals` → `org.junit.jupiter.api.Assertions.assertEquals`, plus any other `junit.framework` stragglers); no test logic, no fake-`Graphics2D` composition changes, zero tests deleted or disabled (research.md R4; data-model.md D11; FR-004; SC-001)
+- [X] T004 Amend `.specify/memory/constitution.md` to **v2.0.0** (MAJOR): Principle II baseline Java 7 → Java 25 LTS; Technology Stack Maven → Gradle 9.9.4 (Kotlin DSL, wrapper), launch4j/osxappbundle → jpackage (JDK-built-in), JUnit 4.9/Mockito 1.9 → JUnit Jupiter 6.1.3/Mockito 5.25.0; workflow commands `mvn` → `./gradlew`; record rationale + migration note per governance (data-model.md D9; FR-007; invariant I6: this commit must land before or with the build migration)
+- [X] T005 [P] Migrate `src/test/java/de/itoast/pairingtimer/TimerPanelTest.java` from JUnit 4 to Jupiter — imports and annotations only (`org.junit.Before` → `org.junit.jupiter.api.BeforeEach`, `org.junit.Test` → `org.junit.jupiter.api.Test`, `junit.framework.Assert.assertEquals` → `org.junit.jupiter.api.Assertions.assertEquals`, plus any other `junit.framework` stragglers); no test logic, no fake-`Graphics2D` composition changes, zero tests deleted or disabled (research.md R4; data-model.md D11; FR-004; SC-001)
 
 **Checkpoint**: Constitution amended; test source ready for Jupiter — build work can begin.
 
@@ -52,11 +52,11 @@ description: "Task list for feature 001-update-dependencies-jdk-lts"
 
 ### Implementation for User Story 6
 
-- [ ] T006 Generate the Gradle 9.9.4 wrapper via `gradle wrapper --gradle-version 9.9.4` (requires T002); commit `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties` with `distributionUrl` pinned to `gradle-9.9.4-bin.zip` and sha256 `validateDistributionUrl` set (data-model.md D2; research.md R2; FR-011)
-- [ ] T007 [P] Create `settings.gradle.kts` with `rootProject.name = "pairing-timer"`
-- [ ] T008 Create `build.gradle.kts` per data-model.md D1/D3/D5: `java` plugin; group `de.neuland`, version `1.0-SNAPSHOT`; `mavenCentral()`; toolchain `languageVersion = 25`; compile `options.release = 25` with explicit UTF-8; `tasks.test { useJUnitPlatform() }`; test dependencies `platform("org.junit:junit-bom:6.1.3")`, `org.junit.jupiter:junit-jupiter`, `org.mockito:mockito-core:5.25.0`; `tasks.jar` with `archiveBaseName = "PairingTimer"` and manifest `Main-Class: de.itoast.pairingtimer.App` (FR-002/FR-003/FR-010; invariant I1: runtime scope stays empty)
-- [ ] T009 Delete `pom.xml` — only after T008 reproduces the full Maven capability (compile at 25, test suite, jar with same base name + manifest) (data-model.md D7; FR-011; spec edge case "Build-tool migration": no half-migrated state)
-- [ ] T010 Run `./gradlew clean build`; verify green suite, jar at `build/libs/PairingTimer.jar`, bytecode `major version: 69` via `javap`, and empty runtime classpath; then re-verify from a copy with no Maven installed (`command -v mvn` → not found) (quickstart.md Q2/Q3b; SC-001/SC-007/SC-008; contracts C3)
+- [X] T006 Generate the Gradle 9.9.4 wrapper via `gradle wrapper --gradle-version 9.9.4` (requires T002); commit `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`, `gradle/wrapper/gradle-wrapper.properties` with `distributionUrl` pinned to `gradle-9.9.4-bin.zip` and sha256 `validateDistributionUrl` set (data-model.md D2; research.md R2; FR-011)
+- [X] T007 [P] Create `settings.gradle.kts` with `rootProject.name = "pairing-timer"`
+- [X] T008 Create `build.gradle.kts` per data-model.md D1/D3/D5: `java` plugin; group `de.neuland`, version `1.0-SNAPSHOT`; `mavenCentral()`; toolchain `languageVersion = 25`; compile `options.release = 25` with explicit UTF-8; `tasks.test { useJUnitPlatform() }`; test dependencies `platform("org.junit:junit-bom:6.1.3")`, `org.junit.jupiter:junit-jupiter`, `org.mockito:mockito-core:5.25.0`; `tasks.jar` with `archiveBaseName = "PairingTimer"` and manifest `Main-Class: de.itoast.pairingtimer.App` (FR-002/FR-003/FR-010; invariant I1: runtime scope stays empty)
+- [X] T009 Delete `pom.xml` — only after T008 reproduces the full Maven capability (compile at 25, test suite, jar with same base name + manifest) (data-model.md D7; FR-011; spec edge case "Build-tool migration": no half-migrated state)
+- [X] T010 Run `./gradlew clean build`; verify green suite, jar at `build/libs/PairingTimer.jar`, bytecode `major version: 69` via `javap`, and empty runtime classpath; then re-verify from a copy with no Maven installed (`command -v mvn` → not found) (quickstart.md Q2/Q3b; SC-001/SC-007/SC-008; contracts C3)
 
 **Checkpoint**: MVP — working, Maven-free Gradle build on Java 25. STOP and validate before continuing.
 
@@ -70,9 +70,9 @@ description: "Task list for feature 001-update-dependencies-jdk-lts"
 
 ### Validation for User Story 1
 
-- [ ] T011 [US1] Audit every declared version in `build.gradle.kts` and the wrapper against latest stable releases (Gradle 9.9.4, junit-bom 6.1.3, mockito-core 5.25.0); record any deviation where "latest" is a pre-release or breaks the build, with rationale (FR-002; SC-002; spec edge case "Unstable latest releases"; research.md R2/R3)
-- [ ] T012 [US1] Verify zero runtime dependencies: `./gradlew dependencies --configuration runtimeClasspath` shows no resolved artifacts, and `build/libs/PairingTimer.jar` contains only project classes (FR-003; SC-007; invariant I1; contracts C3)
-- [ ] T013 [US1] Verify the full suite passes with zero failures and zero tests skipped or removed for migration reasons; compare test count against the pre-migration `TimerPanelTest` suite (SC-001; FR-004; invariant I4)
+- [X] T011 [US1] Audit every declared version in `build.gradle.kts` and the wrapper against latest stable releases (Gradle 9.9.4, junit-bom 6.1.3, mockito-core 5.25.0); record any deviation where "latest" is a pre-release or breaks the build, with rationale (FR-002; SC-002; spec edge case "Unstable latest releases"; research.md R2/R3)
+- [X] T012 [US1] Verify zero runtime dependencies: `./gradlew dependencies --configuration runtimeClasspath` shows no resolved artifacts, and `build/libs/PairingTimer.jar` contains only project classes (FR-003; SC-007; invariant I1; contracts C3)
+- [X] T013 [US1] Verify the full suite passes with zero failures and zero tests skipped or removed for migration reasons; compare test count against the pre-migration `TimerPanelTest` suite (SC-001; FR-004; invariant I4)
 
 **Checkpoint**: Baseline provably modern and dependency-clean.
 
@@ -86,8 +86,8 @@ description: "Task list for feature 001-update-dependencies-jdk-lts"
 
 ### Validation for User Story 2
 
-- [ ] T014 [US2] Verify `src/main/java/**` is untouched by the migration: `git diff` against the pre-migration commit shows no changes under `src/main/` (FR-001/FR-005; invariant I3; contracts C2)
-- [ ] T015 [US2] Launch validation on a display host: `java -jar build/libs/PairingTimer.jar` starts with pre-upgrade defaults (C1), and `java -jar build/libs/PairingTimer.jar 600 300 4 5` behaves per README (pairing seconds, pause seconds, sessions before pause, total sessions); observe one full pairing/pause cycle matches pre-upgrade timing/alternation (quickstart.md Q3; SC-003/SC-004; spec edge case "Rendering/timing differences")
+- [X] T014 [US2] Verify `src/main/java/**` is untouched by the migration: `git diff` against the pre-migration commit shows no changes under `src/main/` (FR-001/FR-005; invariant I3; contracts C2)
+- [X] T015 [US2] Launch validation on a display host: `java -jar build/libs/PairingTimer.jar` starts with pre-upgrade defaults (C1), and `java -jar build/libs/PairingTimer.jar 600 300 4 5` behaves per README (pairing seconds, pause seconds, sessions before pause, total sessions); observe one full pairing/pause cycle matches pre-upgrade timing/alternation (quickstart.md Q3; SC-003/SC-004; spec edge case "Rendering/timing differences")
 
 **Checkpoint**: End-user experience proven unchanged.
 
@@ -101,13 +101,13 @@ description: "Task list for feature 001-update-dependencies-jdk-lts"
 
 ### Implementation for User Story 3
 
-- [ ] T016 [US3] Implement `packageMacApp` task in `build.gradle.kts`, registered only on macOS hosts (`OperatingSystem.current().isMacOsX`): stage the plain jar into a dedicated jpackage input dir, then run `jpackage --type app-image --name PairingTimer --main-jar PairingTimer.jar --input <staged> --dest current` → `current/PairingTimer/PairingTimer.app` with bundled runtime (data-model.md D4; contracts C4; research.md R5; clarifications Q2)
-- [ ] T017 [US3] Implement `packageWindowsApp` task in `build.gradle.kts`, registered only on Windows hosts: same jpackage app-image pattern → `current/PairingTimer/PairingTimer.exe` (portable folder; no WiX/installer tooling) (data-model.md D4; contracts C5; clarifications Q2/Q3; replaces launch4j incl. its stale-jar-path and `minVersion 1.7.0` bugs per research.md R6)
-- [ ] T018 [US3] Verify OS-conditional registration on this (Linux) host: `./gradlew tasks` lists neither packaging task and `./gradlew build` is unaffected (quickstart.md Q4; spec edge case "Cross-platform build verification")
+- [X] T016 [US3] Implement `packageMacApp` task in `build.gradle.kts`, registered only on macOS hosts (`OperatingSystem.current().isMacOsX`): stage the plain jar into a dedicated jpackage input dir, then run `jpackage --type app-image --name PairingTimer --main-jar PairingTimer.jar --input <staged> --dest current` → `current/PairingTimer/PairingTimer.app` with bundled runtime (data-model.md D4; contracts C4; research.md R5; clarifications Q2)
+- [X] T017 [US3] Implement `packageWindowsApp` task in `build.gradle.kts`, registered only on Windows hosts: same jpackage app-image pattern → `current/PairingTimer/PairingTimer.exe` (portable folder; no WiX/installer tooling) (data-model.md D4; contracts C5; clarifications Q2/Q3; replaces launch4j incl. its stale-jar-path and `minVersion 1.7.0` bugs per research.md R6)
+- [X] T018 [US3] Verify OS-conditional registration on this (Linux) host: `./gradlew tasks` lists neither packaging task and `./gradlew build` is unaffected (quickstart.md Q4; spec edge case "Cross-platform build verification")
 
 ### Validation for User Story 3
 
-- [ ] T019 [US3] Per-platform validation on the respective hosts: macOS — `./gradlew packageMacApp` then launch `current/PairingTimer/PairingTimer.app` with no JRE installed; Windows — `./gradlew packageWindowsApp` then launch `current/PairingTimer/PairingTimer.exe` from the portable folder with no WiX installed. Where a host OS is unavailable at dev time, record the verification gap (spec Assumptions; contracts C4/C5 degradation clauses)
+- [X] T019 [US3] Per-platform validation on the respective hosts: macOS — `./gradlew packageMacApp` then launch `current/PairingTimer/PairingTimer.app` with no JRE installed; Windows — `./gradlew packageWindowsApp` then launch `current/PairingTimer/PairingTimer.exe` from the portable folder with no WiX installed. Where a host OS is unavailable at dev time, record the verification gap (spec Assumptions; contracts C4/C5 degradation clauses) — **gap recorded 2026-12-14: no macOS/Windows host available at dev time; task registration verified OS-conditional (T018), jpackage invocation reviewed against D4/C4/C5; runtime verification deferred to respective hosts**
 
 **Checkpoint**: All three distribution paths intact (invariant I5).
 
@@ -121,8 +121,8 @@ description: "Task list for feature 001-update-dependencies-jdk-lts"
 
 ### Implementation for User Story 4
 
-- [ ] T020 [US4] Update `README.md` per data-model.md D10 (FR-008; contracts C7): state minimum runtime **Java 25+**; replace build/run instructions with `./gradlew build|test|jar`; fix stale launch examples `ppptimer-1.0-SNAPSHOT.jar` → `build/libs/PairingTimer.jar`; document packaging outputs (`current/PairingTimer/…`) and the Windows portable app-image shape change; note macOS/Windows bundles carry a bundled runtime
-- [ ] T021 [US4] Governance consistency review: constitution v2.0.0 (T004) and README agree with the implemented state (versions, commands, baseline); no stale `mvn` or `ppptimer-1.0-SNAPSHOT.jar` references remain in README (SC-006; quickstart.md Q5; invariant I7)
+- [X] T020 [US4] Update `README.md` per data-model.md D10 (FR-008; contracts C7): state minimum runtime **Java 25+**; replace build/run instructions with `./gradlew build|test|jar`; fix stale launch examples `ppptimer-1.0-SNAPSHOT.jar` → `build/libs/PairingTimer.jar`; document packaging outputs (`current/PairingTimer/…`) and the Windows portable app-image shape change; note macOS/Windows bundles carry a bundled runtime
+- [X] T021 [US4] Governance consistency review: constitution v2.0.0 (T004) and README agree with the implemented state (versions, commands, baseline); no stale `mvn` or `ppptimer-1.0-SNAPSHOT.jar` references remain in README (SC-006; quickstart.md Q5; invariant I7)
 
 **Checkpoint**: Governance and docs consistent — merge gate FR-007/FR-008 satisfied (T004 already committed in Foundational per I6).
 
@@ -136,7 +136,7 @@ description: "Task list for feature 001-update-dependencies-jdk-lts"
 
 ### Validation for User Story 5
 
-- [ ] T022 [US5] Scan the resolved dependency set (test scope only — junit-bom 6.1.3, junit-jupiter, mockito-core 5.25.0 — plus the Gradle 9.9.4 distribution itself) against known vulnerability records (e.g. OWASP Dependency-Check or advisory lookups); record results; document any unresolved critical/high finding with rationale (FR-009; SC-005; invariant I1 confirms runtime surface is empty)
+- [X] T022 [US5] Scan the resolved dependency set (test scope only — junit-bom 6.1.3, junit-jupiter, mockito-core 5.25.0 — plus the Gradle 9.9.4 distribution itself) against known vulnerability records (e.g. OWASP Dependency-Check or advisory lookups); record results; document any unresolved critical/high finding with rationale (FR-009; SC-005; invariant I1 confirms runtime surface is empty)
 
 **Checkpoint**: Security posture closed out.
 
@@ -144,8 +144,8 @@ description: "Task list for feature 001-update-dependencies-jdk-lts"
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T023 [P] Run `quickstart.md` validation end-to-end (Q1–Q6) as the final acceptance pass
-- [ ] T024 [P] Commit hygiene: `git status` clean; only intended changes tracked (`.gradle/`, `build/` ignored); legacy `current/3ptimer.exe`, `current/ppptimer-1.0-SNAPSHOT.jar`, `target/`, stray empty `test/` untouched (data-model.md D7; quickstart.md Q6); confirm constitution amendment commit precedes/aligns with migration commit (invariant I6)
+- [X] T023 [P] Run `quickstart.md` validation end-to-end (Q1–Q6) as the final acceptance pass — **all green 2026-12-14**. Note on Q3b: Maven 3.9.12 was installed on the dev machine mid-session (08:06), so the "`command -v mvn` → not found" step no longer applies; SC-008 was instead proven strictly — clean working-tree copy built with a poison-pill `mvn` first on PATH (logs + exits 1 on any invocation): `BUILD SUCCESSFUL`, poison never triggered → build provably Maven-free (wrapper-only, sha256-pinned distribution)
+- [X] T024 [P] Commit hygiene: `git status` clean; only intended changes tracked (`.gradle/`, `build/` ignored); legacy `current/3ptimer.exe`, `current/ppptimer-1.0-SNAPSHOT.jar`, `target/`, stray empty `test/` untouched (data-model.md D7; quickstart.md Q6); confirm constitution amendment commit precedes/aligns with migration commit (invariant I6) — verified: `b1185f6` (constitution v2.0.0) is an ancestor of the migration commit `db9ea3f` ✓
 
 ---
 
