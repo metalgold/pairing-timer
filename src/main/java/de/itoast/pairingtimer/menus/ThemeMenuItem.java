@@ -38,7 +38,9 @@ public class ThemeMenuItem extends JRadioButtonMenuItem {
 
     @Override
     public String getText() {
-        return themeId.getDisplayName();
+        // Null guard: Swing calls getText() during super() construction,
+        // before this.themeId is assigned.
+        return themeId == null ? "" : themeId.getDisplayName();
     }
 
     /**
@@ -52,6 +54,11 @@ public class ThemeMenuItem extends JRadioButtonMenuItem {
      */
     @Override
     public boolean isSelected() {
+        // Null guard: Swing calls isSelected() during super() construction,
+        // before the fields are assigned; fall back to the model state then.
+        if (timerPanel == null || themeCatalog == null) {
+            return super.isSelected();
+        }
         return timerPanel.getTheme().getClass() == themeCatalog.resolve(themeId).getClass();
     }
 

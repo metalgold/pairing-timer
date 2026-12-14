@@ -43,6 +43,16 @@ public class TimerPanel extends JPanel {
         this.timer = timer;
     }
 
+    /** The timer currently driving this panel (read for tests/inspection). */
+    public AngleTimer getTimer() {
+        return timer;
+    }
+
+    /** The configuration this panel was created with (read for tests/inspection). */
+    public TimerConfiguration getTimerConfiguration() {
+        return timerConfiguration;
+    }
+
     public void toggle() {
         if (this.timer.isCancelled()) {
             this.timer = timer.resume();
