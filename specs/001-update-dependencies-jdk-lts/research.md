@@ -165,3 +165,29 @@ All versions verified against live sources on 2026-12-14.
 | WiX needed? | No — app-image type only |
 | Source layout moves | None — already Gradle-standard |
 | Dev env prerequisites | Install JDK 25 (have 21.0.13.1); one-time local Gradle for wrapper gen |
+
+## Security scan results (T022 — US5, 2026-12-14)
+
+Scope: the resolved test-scope dependency set (the runtime surface is
+empty per invariant I1, so no third-party code ships) plus the Gradle
+9.9.4 distribution itself.
+
+Resolved test tree (`./gradlew dependencies --configuration
+testRuntimeClasspath`): junit-bom + jupiter api/engine/params 6.1.3,
+junit-platform engine/commons/launcher 6.1.3, opentest4j 1.3.0,
+mockito-core 5.25.0, byte-buddy + byte-buddy-agent 1.18.17.
+
+Findings (advisory lookups, Snyk + CVE records):
+
+| Item | Result |
+|---|---|
+| junit-jupiter 6.1.3 | No known vulnerabilities. CVE-2025-53103 affects 5.12.0–5.13.1 only — not our range. |
+| mockito-core 5.25.0, byte-buddy(-agent) 1.18.17 | No known vulnerabilities (latest releases at scan time). |
+| opentest4j 1.3.0, junit-platform 6.1.3 | No known vulnerabilities. |
+| Gradle 9.9.4 | Current stable (released 2026-12-10); the committed wrapper pins `distributionSha256Sum` and sets `validateDistributionUrl=true`, so distribution integrity is verified at every download. |
+| JDK 25 | Java4Shell (CVE-2026-114938, OpenJDK RCE) is fixed in 25.0.5.1; both installed JDKs are 25.0.5.1 (patched). |
+| Unrelated advisories ruled out | CVE-2026-150259 (ngx-cookie-service, npm) and CVE-2026-149638 (Vaadin Flow) do not apply to this Java/Gradle stack. |
+
+**Conclusion**: no unresolved critical/high findings. The test-scope
+surface is small and current; the runtime surface is empty (I1), so the
+shipped jar carries no third-party code.
