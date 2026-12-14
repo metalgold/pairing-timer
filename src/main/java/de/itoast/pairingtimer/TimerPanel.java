@@ -1,10 +1,14 @@
 package de.itoast.pairingtimer;
 
+import de.itoast.pairingtimer.theme.ClassicTheme;
+import de.itoast.pairingtimer.theme.Theme;
+
 import javax.swing.*;
 import java.awt.*;
+import java.util.Objects;
 
 public class TimerPanel extends JPanel {
-    private final PiePainter piePainter = new PiePainter();
+    private Theme theme = new ClassicTheme();
     private AngleTimer timer;
     private TimerConfiguration timerConfiguration;
 
@@ -17,7 +21,22 @@ public class TimerPanel extends JPanel {
 
     @Override
     protected void paintComponent(Graphics graphics) {
-        piePainter.draw(graphics, timer, this.getBounds(), TimeUtil.remainingTimeToString(timer.getSecondsLeft()));
+        theme.draw((Graphics2D) graphics, timer, this.getBounds(), TimeUtil.remainingTimeToString(timer.getSecondsLeft()));
+    }
+
+    /**
+     * Swaps the rendering theme and repaints (research R1/R5, contract C4).
+     * Purely visual: the running {@link AngleTimer} is never touched — no
+     * {@code restart()}, no configuration-change notification (FR-003/FR-007).
+     */
+    public void setTheme(Theme theme) {
+        this.theme = Objects.requireNonNull(theme, "theme");
+        repaint();
+    }
+
+    /** The currently active rendering theme. */
+    public Theme getTheme() {
+        return theme;
     }
 
     public void setTimer(AngleTimer timer) {

@@ -4,6 +4,9 @@ import de.itoast.pairingtimer.menus.MaxPairingSessionsBeforePauseMenuItem;
 import de.itoast.pairingtimer.menus.MaxPairingSessionsMenuItem;
 import de.itoast.pairingtimer.menus.PairingDurationMenuItem;
 import de.itoast.pairingtimer.menus.PauseDurationMenuItem;
+import de.itoast.pairingtimer.menus.ThemeMenuItem;
+import de.itoast.pairingtimer.theme.ThemeCatalog;
+import de.itoast.pairingtimer.theme.ThemeId;
 
 import javax.swing.*;
 import java.awt.*;
@@ -13,6 +16,7 @@ import java.awt.event.ActionListener;
 public class TimerFrame extends JFrame implements ConfiguationChangeListener {
     private final TimerPanel timerPanel;
     private TimerConfiguration timerConfiguration;
+    private final ThemeCatalog themeCatalog = new ThemeCatalog();
 
     public TimerFrame(final TimerPanel timerPanel, TimerConfiguration timerConfiguration) throws HeadlessException {
         timerConfiguration.setConfiguationChangeListener(this);
@@ -38,7 +42,27 @@ public class TimerFrame extends JFrame implements ConfiguationChangeListener {
     private void addMenuBarTo(JFrame frame) {
         JMenuBar menuBar = new JMenuBar();
         addSettingsMenuTo(menuBar);
+        addThemeMenuTo(menuBar);
         frame.setJMenuBar(menuBar);
+    }
+
+    /**
+     * Top-level Theme menu, sibling of Settings (research R6, contract C1):
+     * one {@link ThemeMenuItem} per catalog entry in menu order
+     * (Classic, Swiss — FR-002) inside a {@code ButtonGroup}; the active
+     * theme is checked via the item's live {@code isSelected()} (FR-011)
+     * and selection applies immediately (FR-003). The Settings menu above
+     * stays untouched (C1 regression guard).
+     */
+    private void addThemeMenuTo(JMenuBar menuBar) {
+        JMenu theme = new JMenu("Theme");
+        ButtonGroup group = new ButtonGroup();
+        for (ThemeId themeId : themeCatalog.list()) {
+            ThemeMenuItem item = new ThemeMenuItem(themeId, timerPanel, themeCatalog);
+            group.add(item);
+            theme.add(item);
+        }
+        menuBar.add(theme);
     }
 
     private void addSettingsMenuTo(JMenuBar menuBar) {
