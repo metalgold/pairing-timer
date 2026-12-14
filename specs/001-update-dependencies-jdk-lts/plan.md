@@ -1,63 +1,77 @@
-# Implementation Plan: Update All Dependencies & Upgrade to Java 25 LTS
+# Implementation Plan: Update Dependencies, Upgrade to Java 25 LTS, and Migrate Maven → Gradle
 
 **Branch**: `001-update-dependencies-jdk-lts` (working on `master`) | **Date**: 2026-12-14 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `specs/001-update-dependencies-jdk-lts/spec.md`
+**Input**: Feature specification from `specs/001-update-dependencies-jdk-lts/spec.md` (incl. Clarifications session 2026-12-14: Gradle migration folded in; jpackage for macOS + Windows; Windows portable app-image)
 
 ## Summary
 
-Upgrade the 3ptimer build from Java 7 / JUnit 4.9 / mockito-all 1.9.0 to
-the latest stable toolchain: Java 25 LTS (`<release>25</release>`), JUnit
-Jupiter 6.1.3, Mockito 5.25.0, and current pinned versions of all Maven
-build plugins (compiler 3.16.0, jar 3.5.1, surefire 3.6.1, launch4j 2.7.0,
-osxappbundle 1.0-alpha-2). Application source is untouched; only the test
-class migrates from JUnit 4 / `junit.framework.Assert` to Jupiter
-assertions. The constitution (Principle II mandates a Java 7 baseline and
-forbids runtime dependencies) conflicts with the feature and MUST be
-amended to v2.0.0 **before** merge, per its Governance section (FR-007).
-Zero runtime dependencies are introduced (FR-003); all three distribution
-paths (jar, macOS bundle, Windows exe) must keep working (FR-005,
-Principle V).
+Modernize the 3ptimer toolchain in one change: replace the Maven build with
+**Gradle 9.9.4** (Kotlin DSL, committed wrapper), compile and run on
+**Java 25 LTS** (toolchain `release 25`), move test libraries to
+**JUnit Jupiter 6.1.3** + **Mockito 5.25.0** (migrating the single JUnit 4
+test class), and replace the abandoned packaging plugins
+(osxappbundle/launch4j) with JDK-built-in **`jpackage`** driven by
+OS-conditional Gradle tasks — macOS `.app` and Windows portable
+app-image (`PairingTimer.exe`), output to `current/`. Application sources
+stay untouched; `pom.xml` is deleted; the constitution is amended to
+**v2.0.0** (Java 25 baseline, Gradle, jpackage, updated test stack) before
+merge (FR-007), and the README is updated (Java 25+ minimum, new build
+commands, corrected jar name) (FR-008). Zero runtime dependencies are
+introduced (FR-003/SC-007).
 
 ## Technical Context
 
-**Language/Version**: Java 25 LTS (build and runtime; current build is
-source/target 1.7). Latest public update at plan time: 25.0.5.1 (2026-11-17).
+**Language/Version**: Java 25 LTS — build toolchain and minimum runtime
+(latest public update 25.0.5.1, 2026-11-17). Gradle 9.x itself requires
+Java 17+ to run; full Java 25 support since Gradle 9.1.0.
 
-**Primary Dependencies**: None at runtime (Principle II / FR-003 — must
-stay that way). Test-scope only: `org.junit:junit-bom:6.1.3` (Jupiter),
-`org.mockito:mockito-core:5.25.0` (replaces discontinued `mockito-all`).
+**Primary Dependencies**: None at runtime (Constitution II / FR-003). Test
+scope only: `org.junit:junit-bom:6.1.3` (import platform),
+`org.junit.jupiter:junit-jupiter`, `org.mockito:mockito-core:5.25.0`
+(replaces discontinued `mockito-all`).
 
-**Storage**: N/A (stateless app; configuration via CLI args).
+**Storage**: N/A (stateless app; configuration via positional CLI args).
 
-**Testing**: JUnit Jupiter 6.1.3 via maven-surefire-plugin 3.6.1
-(native JUnit Platform support), Mockito 5.25.0. Existing
-`TimerPanelTest` (1509 lines, fake `Graphics2D`, BDD-style mocks) migrates
-to `@BeforeEach` + `org.junit.jupiter.api.Assertions`.
+**Testing**: JUnit Jupiter 6.1.3 via Gradle's native JUnit Platform
+support (`test { useJUnitPlatform() }`), Mockito 5.25.0. `TimerPanelTest`
+(1509 lines, fake `Graphics2D`, BDD-style mocks) migrates imports and
+annotations only.
 
-**Target Platform**: Desktop JVM (Swing) on macOS, Windows, Linux;
-distributions: plain jar (`target/PairingTimer.jar`), macOS `.app`
-(`osxappbundle-maven-plugin`, mac profile), Windows `.exe`
-(`launch4j-maven-plugin`, windows profile).
+**Target Platform**: Desktop JVM (Swing) on macOS, Windows, Linux.
+Distributions after migration:
+- plain jar: `build/libs/PairingTimer.jar` (name preserved from Maven
+  `finalName`; location follows Gradle convention),
+- macOS app bundle: `jpackage --type app-image` → `current/PairingTimer/PairingTimer.app` (mac build host),
+- Windows executable: `jpackage --type app-image` →
+  `current/PairingTimer/PairingTimer.exe` (windows build host, portable,
+  no WiX),
+- jpackage app-image bundles a trimmed JRE runtime → zero-config launch
+  (Constitution V) with no JRE installation needed on target machines.
 
-**Project Type**: Single Maven module, `jar` packaging, artifact
-`de.neuland:pairing-timer:1.0-SNAPSHOT`, main class
-`de.itoast.pairingtimer.App`, `finalName` `PairingTimer`.
+**Project Type**: Single Gradle project (`java` plugin), group
+`de.neuland`, artifact `pairing-timer`, version `1.0-SNAPSHOT`, main class
+`de.itoast.pairingtimer.App`, archive base name `PairingTimer`.
 
-**Constraints/Goals**: Constitution-conformant (Principle I–V), no new
-runtime dependencies, behavior unchanged (FR-001), all tests green before
-commit (Principle IV / SC-004), README states new Java 25 minimum
-(FR-008).
+**Constraints/Goals**: Constitution-conformant; no new runtime
+dependencies; app behavior unchanged (FR-001/FR-005); full test suite
+green before commit (Principle IV / SC-004); wrapper-committed,
+Maven-free build (FR-011, SC-008); README + constitution v2.0.0 updated
+(FR-007/FR-008, SC-006).
 
-**Scale/Scope**: 14 main sources (~793 LOC, untouched), 1 test class
-(migrated), 1 `pom.xml`, 1 constitution amendment, 1 README edit.
-
-**Environment notes** (verified 2026-12-14 on the dev machine):
-- Installed JDK is **21.0.13.1** — JDK 25 must be installed (e.g. via SDKMAN!
-  or system package) before the build can target release 25.
-- **Maven is not installed** — must be installed (any recent 3.9.x/4.x).
-- `jpackage` is available but is explicitly NOT adopted (out of scope,
-  Principle V keeps existing packaging paths).
+**Environment notes** (verified 2026-12-14, Linux dev machine):
+- Installed JDK: **21.0.13.1** → JDK 25 must be installed (toolchain 25
+  for compile/test; Gradle itself may run on 21).
+- **Neither Maven nor Gradle installed** → wrapper must be generated once
+  with a local Gradle install (or hand-seeded), then `./gradlew` is
+  self-sufficient (FR-011).
+- `jpackage` binary present (`/usr/bin/jpackage`, JDK 21) — packaging
+  tasks are registered per-OS only, so Linux never runs them.
+- Repo quirks found: `.gitignore` lacks `.gradle/`+`build/` (must add);
+  root `test/` is an empty stray dir (leave); `current/` holds legacy
+  `3ptimer.exe` + `ppptimer-1.0-SNAPSHOT.jar` (leave; note in tasks);
+  README documents the stale jar name `ppptimer-1.0-SNAPSHOT.jar`
+  (fix under FR-008).
 
 ## Constitution Check
 
@@ -65,15 +79,15 @@ Gates evaluated against `.specify/memory/constitution.md` v1.0.0:
 
 | Principle | Status | Notes |
 |---|---|---|
-| I. Single Purpose, Small Footprint | ✅ PASS | No features, abstractions, or UI changes. Fewer/updated test libs only. |
-| II. Java 7 Baseline, Zero Runtime Dependencies | ⚠️ CONFLICT → RESOLVED BY AMENDMENT | Feature *is* a Java version bump. Constitution itself mandates: "a Java version bump requires a constitution amendment before it is merged" (FR-007). Plan includes amendment to v2.0.0 (MAJOR: platform guarantee "runs on JRE 1.7+" changes to "Java 25+"). Zero-runtime-dependency rule is preserved — JUnit/Mockito stay test-scope. |
-| III. Composition over Inheritance | ✅ PASS | No new abstractions. Test keeps its existing fake-`Graphics2D` composition. |
-| IV. Headless-Testable Core | ✅ PASS | `TimerPanelTest` remains the headless seam; suite must be green (`mvn test`) before commit. |
-| V. Cross-Platform, Zero-Config Launch | ⚠️ RISK | All three distribution paths must keep building and launching with a Java 25 runtime. Risks: osxappbundle plugin is a 2008 alpha; launch4j exe must declare Java 25 JRE requirement. Mitigation in research.md R5/R6; SC-003 requires jar path verified here, bundle/exe paths verified by config + release checklists. |
+| I. Single Purpose, Small Footprint | ✅ PASS | No features/abstractions/UI changes. Build config simplified (one pom.xml → standard Gradle layout). jpackage app-images bundle a runtime — larger downloads, but *reduces* end-user setup; justified under Principle V's zero-config promise, documented in amendment. |
+| II. Java 7 Baseline, Zero Runtime Dependencies | ⚠️ CONFLICT → RESOLVED BY AMENDMENT | The feature redefines the baseline (Java 25) *and* the build tool (Maven→Gradle) *and* packaging tooling — all named in the constitution. Amendment path is mandated by the constitution itself and scheduled in scope (FR-007, v2.0.0 MAJOR). Zero-runtime-dependency rule preserved: JUnit/Mockito stay test-scope; jpackage runtime is a packaging output, not a project dependency. |
+| III. Composition over Inheritance | ✅ PASS | No new abstractions; test keeps its fake-`Graphics2D` composition. |
+| IV. Headless-Testable Core | ✅ PASS | Seam unchanged; `./gradlew test` green is the merge gate (SC-004). |
+| V. Cross-Platform, Zero-Config Launch | ⚠️ RISK → MITIGATED BY DESIGN | Maven profiles → OS-conditional Gradle tasks; jpackage replaces both dead plugins with one JDK-built-in tool (maintained by Oracle with the JDK, unlike 2008-era osxappbundle). app-image bundles a runtime → launch truly zero-config. Residual risk: packaging verifiable only on each target OS (documented gap, spec Assumptions); jar path verified on Linux (SC-003/SC-008). |
 
-**Gate result**: PROCEED — the only conflict (Principle II) is the feature's
-explicit subject and the constitution provides the amendment path, which is
-scheduled as task-group in scope (FR-007). No unresolved clarifications.
+**Gate result**: PROCEED — the only conflicts are the feature's explicit
+subject matter, resolved by the scheduled v2.0.0 amendment. No unresolved
+clarifications (all three session questions answered in spec).
 
 ## Project Structure
 
@@ -88,75 +102,87 @@ specs/001-update-dependencies-jdk-lts/
 ├── contracts/
 │   └── distribution-artifacts.md  # Phase 1: user-facing artifact contracts
 └── checklists/
-    └── requirements.md  # quality checklist (all items pass)
+    └── requirements.md  # quality checklist (16/16 pass)
 ```
 
 ### Source Code (this repository)
 
 ```text
-pom.xml                  # MODIFIED: Java 25, dep/plugin version bumps, JUnit 5/6 migration
-src/main/java/…          # UNTOUCHED (behavior must not change — FR-001)
+settings.gradle.kts      # NEW: root project name
+build.gradle.kts         # NEW: java plugin, toolchain 25, deps, test config,
+                         #      jar naming, OS-conditional jpackage tasks
+gradlew, gradlew.bat,    # NEW: Gradle 9.9.4 wrapper (+ sha256 validation)
+gradle/wrapper/*
+pom.xml                  # DELETED (FR-011: no conflicting second build system)
+.gitignore               # MODIFIED: add .gradle/, build/ (keep target/ ignore
+                         #   until legacy dirs are pruned)
+README.md                # MODIFIED: Java 25+ minimum, ./gradlew commands,
+                         #   corrected jar name (FR-008)
+src/main/java/…          # UNTOUCHED (FR-001)
 src/test/java/de/itoast/pairingtimer/
-└── TimerPanelTest.java  # MODIFIED: JUnit 4 → Jupiter, junit.framework.Assert → Assertions,
-                         #           @Before → @BeforeEach (imports/annotations only)
-.specify/memory/constitution.md  # AMENDED: v2.0.0 (Principle II, stack table, governance note)
-README.md                # MODIFIED: minimum runtime = Java 25 (FR-008)
+└── TimerPanelTest.java  # MODIFIED: JUnit 4 → Jupiter (imports/annotations only)
+.specify/memory/constitution.md  # AMENDED: v2.0.0 before merge (FR-007)
 ```
 
-**Structure Decision**: No new modules, packages, or files outside the
-existing layout; this is a toolchain upgrade, not a structural change.
+**Structure Decision**: Standard Gradle single-project layout; no new
+packages, modules, or source files beyond build scripts and wrapper.
 
 ## Phase 0: Research → `research.md`
 
-All open questions resolved (see research.md for full rationale):
+All unknowns resolved (full rationale in research.md):
 
-- **R1** Latest Java LTS = 25 (25.0.5.1, Nov 2026); compile with
-  `<maven.compiler.release>25</maven.compiler.release>`.
-- **R2** Latest test stack: JUnit `6.1.3` (stable line; 6.2.0-M1 is a
-  milestone — excluded), via `junit-bom`; Mockito `mockito-core:5.25.0`
-  replaces the discontinued `mockito-all:1.9.0`. JUnit 6 requires Java 17+,
-  Mockito 5 requires Java 11+ — both satisfied by the Java 25 toolchain.
-- **R3** Plugin pins: compiler 3.16.0, jar 3.5.1, surefire 3.6.1
-  (explicitly added — unpinned surefire is the current hidden default and
-  JUnit Platform discovery depends on a 3.x surefire), launch4j 2.7.0
-  (currently unpinned), osxappbundle 1.0-alpha-1 → 1.0-alpha-2 (only newer
-  version that exists).
-- **R4** Test migration is mechanical: `@Before`→`@BeforeEach`,
-  `junit.framework.Assert.assertEquals`→`org.junit.jupiter.api.Assertions.assertEquals`
-  (same expected/actual order), `mock(TimerConfiguration.class)` and
-  `BDDMockito.given` unchanged in Mockito 5.
-- **R5** osxappbundle risk: plugin unmaintained since 2008; keep
-  1.0-alpha-2, bump `<jvmVersion>` to 25+, verify on mac; documented
-  fallback = keep the jar as the guaranteed artifact (SC-003) and file the
-  bundle issue separately.
-- **R6** launch4j: bump plugin to 2.7.0, set `<minVersion>25</minVersion>`
-  in the JRE block; fix the stale jar path (`target/ppptimer-1.0-SNAPSHOT.jar`
-  vs actual `target/PairingTimer.jar` — pre-existing bug, in scope since
-  the exe path is part of FR-005).
+- **R1** Java 25 LTS via Gradle toolchain (`languageVersion = 25`,
+  `options.release = 25`); dev machine needs JDK 25 installed for
+  compile/test (Gradle itself runs on 17+).
+- **R2** Gradle **9.9.4** (latest stable, 2026-12-10; sha256-verified
+  wrapper) with **Kotlin DSL** (`build.gradle.kts`) — Gradle's recommended
+  default; 9.1.0+ fully supports Java 25.
+- **R3** Test stack: `junit-bom:6.1.3` platform + `junit-jupiter` +
+  `mockito-core:5.25.0`; Gradle native JUnit Platform
+  (`useJUnitPlatform()`); mechanical test migration (R4 details).
+- **R5** Packaging: JDK `jpackage --type app-image` via two
+  OS-conditional Gradle tasks (`packageMacApp`, `packageWindowsApp`)
+  writing to `current/`; runtime bundled → zero-config; no WiX; jar staged
+  into a jpackage input dir.
+- **R6** Migration mechanics: delete `pom.xml`; `.gitignore` += `.gradle/`,
+  `build/`; wrapper generated once via local Gradle install; legacy
+  `current/` binaries and stray empty `test/` dir left untouched (out of
+  scope, noted).
+- **R7** Constitution amendment v2.0.0: Principle II → Java 25 baseline;
+  Technology Stack → Gradle 9.9.4/Kotlin DSL, jpackage, JUnit 6.1.3,
+  Mockito 5.25.0; workflow commands → `./gradlew build|test`; rationale +
+  migration note recorded; committed before/with the build change.
+- **R8** README updates: minimum runtime Java 25+, `./gradlew` build &
+  run commands, corrected artifact name (`PairingTimer.jar`, was stale
+  `ppptimer-1.0-SNAPSHOT.jar`).
 
 ## Phase 1: Design → `data-model.md`, `contracts/`, `quickstart.md`
 
-- `data-model.md`: models the build configuration entities (dependency
-  coordinates, plugin coordinates, compiler settings) with current → target
-  values and validation rules from the spec.
-- `contracts/distribution-artifacts.md`: the user-facing contracts that must
-  not regress — CLI argument contract, zero-config launch, and the three
-  distribution artifacts.
-- `quickstart.md`: step-by-step validation scenarios (toolchain install,
-  `mvn clean test`, `mvn clean package`, launch verification, constitution
-  amendment check).
+- `data-model.md`: entities BuildScript, Wrapper, Dependency, GradleTask,
+  CompilerSetting, PackagingSetting, RemovedArtifact,
+  ConstitutionAmendment, DocumentationUpdate, IgnoreRule — with
+  current→target tables and invariants I1–I7.
+- `contracts/distribution-artifacts.md`: C1 zero-arg launch, C2 CLI args,
+  C3 jar (`build/libs/PairingTimer.jar`), C4 mac `.app` (jpackage),
+  C5 Windows app-image exe (jpackage, no WiX), C6 headless test seam
+  (`./gradlew test`), C7 governance.
+- `quickstart.md`: Q1 build-file state, Q2 `./gradlew clean build` +
+  bytecode check, Q3/Q3b launch & args, Q4 platform packaging (per-OS,
+  documented gap on Linux), Q5 governance/docs diff, Q6 cleanup.
 
 ## Constitution Check (post-design)
 
-Re-evaluated after design: still PROCEED. The design adds no runtime
-dependencies, no new abstractions, keeps the headless test seam, and
-addresses the Principle II conflict via the scheduled v2.0.0 amendment
-(documented in `data-model.md` entity "ConstitutionAmendment" and
-`quickstart.md` step 5). Principle V risk is mitigated by explicit pinning
-of both packaging plugins and a dedicated validation scenario.
+Re-evaluated after design: PROCEED. No runtime dependencies added (I1);
+all build tooling pinned and wrapper-committed (I2); main sources frozen
+(I3); test gate preserved and strengthened with an explicit platform
+check (I4); packaging consolidated onto a JDK-maintained tool with
+bundled runtimes, improving Principle V's zero-config promise while
+keeping the per-OS verification gap honest (I5); amendment scheduled
+before merge (I6); docs updated (I7). No violations → Complexity Tracking
+empty.
 
 ## Complexity Tracking
 
-No violations requiring justification — the feature changes no runtime
-behavior and adds no dependencies (only removes the abandoned
-`mockito-all` and adds nothing at runtime).
+No violations requiring justification — runtime behavior and dependency
+surface are unchanged; the change replaces unmaintained tooling with
+JDK/Gradle-standard mechanisms.

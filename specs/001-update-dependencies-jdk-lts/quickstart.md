@@ -1,120 +1,92 @@
-# Quickstart: Validate the Dependency & JDK 25 LTS Upgrade
+# Quickstart: Validation Guide
 
-**Feature**: `specs/001-update-dependencies-jdk-lts`
+**Feature**: 001-update-dependencies-jdk-lts | **Date**: 2026-12-14
 
-Runnable validation scenarios that prove the feature works end-to-end.
-Contract IDs (C1–C7) refer to
-[`contracts/distribution-artifacts.md`](contracts/distribution-artifacts.md);
-field-level targets refer to [`data-model.md`](data-model.md).
-
----
+Runnable scenarios proving the feature works end-to-end. References:
+[data-model.md](../data-model.md) (target build state),
+[contracts/distribution-artifacts.md](contracts/distribution-artifacts.md)
+(C1–C7). Implementation detail lives in `tasks.md`, not here.
 
 ## Prerequisites
 
-- **JDK 25** (latest LTS; dev machine currently has 21 — install first):
+- **JDK 25** installed (dev machine currently has 21.0.13.1 — install
+  before starting; Gradle toolchain may auto-provision, but an explicit
+  install keeps builds reproducible).
+- **One-time**: a local Gradle 9.x installation to generate the wrapper
+  (`gradle wrapper --gradle-version 9.9.4`); after that `./gradlew` is
+  self-sufficient (FR-011).
+- Linux host used here for Q1–Q3/Q6; Q4 requires the respective OS host
+  (documented verification gap, spec Assumptions).
+
+## Q1 — Build-file state (static review)
+
+- **Do**: Inspect the repo root after implementation.
+- **Expect**: `build.gradle.kts`, `settings.gradle.kts`, `gradlew`,
+  `gradlew.bat`, `gradle/wrapper/*` present (D1–D2); `pom.xml` **absent**
+  (D7); `.gitignore` contains `.gradle/` and `build/` (D8); no Maven or
+  plugin references remain outside `specs/` and history.
+
+## Q2 — Clean build + test gate
+
+- **Do**:
   ```bash
-  # example via SDKMAN!; any JDK 25 distribution works
-  sdk install java 25.<latest>-tem   # or: sudo apt install openjdk-25-jdk
-  java -version                      # expect: openjdk version "25..."
+  ./gradlew clean build
   ```
-- **Maven** (not currently installed):
+- **Expect**: Compiles with toolchain 25, full `TimerPanelTest` suite
+  passes (same test count as pre-migration, I4), jar produced at
+  `build/libs/PairingTimer.jar`. Verify bytecode level:
   ```bash
-  sudo apt install maven             # or sdk install maven
-  mvn -version                       # runs on the JDK 25 above
+  javap -verbose -cp build/libs/PairingTimer.jar \
+    de.itoast.pairingtimer.App | grep major
   ```
-- Network access to Maven Central (first build downloads the pinned
-  plugin/dependency set).
+  → `major version: 69` (Java 25). Zero runtime dependencies: jar contains
+  only project classes (SC-007, I1).
 
-## Q1 — Build configuration matches the target state
+## Q3 — Jar launch (contracts C1/C2)
 
-Compare `pom.xml` against the tables in `data-model.md` (entities
-Dependency D1–D3, BuildPlugin P1–P5, CompilerSetting, PackagingSetting):
-
-```bash
-grep -nE "<(source|target|release|version|artifactId|scope|jvmVersion|minVersion)>" pom.xml
-```
-
-**Expected**:
-- `maven.compiler.release=25`; no `<source>1.7</source>`/`<target>1.7</target>`.
-- Dependencies: `junit-bom:6.1.3` (import), `junit-jupiter:6.1.3` (test),
-  `mockito-core:5.25.0` (test); **no** `junit:junit`, **no** `mockito-all`,
-  **no** compile/runtime-scope dependency (invariant I1).
-- Plugins pinned: compiler 3.16.0, jar 3.5.1, surefire 3.6.1,
-  launch4j 2.7.0, osxappbundle 1.0-alpha-2 (invariant I2).
-
-## Q2 — Full build + test gate (C6, SC-002, SC-004)
-
-```bash
-mvn clean test        # migrated suite green on JDK 25
-mvn clean package     # produces target/PairingTimer.jar (C3)
-```
-
-**Expected**:
-- Compilation succeeds on JDK 25, including the migrated `TimerPanelTest`
-  (its `extends Graphics2D` stubs are still complete — research R4).
-- Surefire reports the **same or greater** test count as before the change
-  (no silently dropped tests — invariant I4). Note the count from
-  `mvn clean test` output and compare with the pre-change baseline.
-- `target/PairingTimer.jar` exists; verify bytecode level:
+- **Do** (with a display available):
   ```bash
-  unzip -p target/PairingTimer.jar de/itoast/pairingtimer/App.class | head -c8 | od -An -t u1
-  # class file major version 69 = Java 25
+  java -jar build/libs/PairingTimer.jar
+  java -jar build/libs/PairingTimer.jar 600 300 4 5
   ```
-- No Mockito agent warning escalated to an error (watch item, research R2).
+- **Expect**: App starts with defaults (C1); with arguments, the timer
+  sequence matches pre-migration behavior (C2, FR-005). Quit cleanly.
 
-## Q3 — Zero-argument jar launch (C1)
+## Q3b — No-Maven proof (SC-008)
 
-```bash
-java -jar target/PairingTimer.jar
-```
+- **Do**: `command -v mvn` → not found (already true on dev machine);
+  run Q2 again from a clean clone/copy.
+- **Expect**: Full green build+test with only the wrapper and a JDK — no
+  Maven installation involved.
 
-**Expected**: pairing timer UI opens; defaults 60s pairing / 10s pause /
-no session pause / unlimited sessions; countdown and pie rendering behave
-exactly as the previous release. Quit normally.
+## Q4 — Platform packaging (contracts C4/C5, per-OS hosts)
 
-## Q3b — Positional arguments spot-check (C2)
+- **macOS host**: `./gradlew packageMacApp` →
+  `current/PairingTimer/PairingTimer.app` exists; double-click launches
+  the timer with **no JRE installed** on the machine (C4).
+- **Windows host**: `./gradlew packageWindowsApp` →
+  `current/PairingTimer/PairingTimer.exe` inside a portable folder;
+  double-click launches the timer; no WiX installed on the build machine
+  (C5).
+- **Linux host**: both tasks must be **absent** from `./gradlew tasks`
+  (OS-conditional registration); `./gradlew build` unaffected.
+- Where a host OS is unavailable at dev time, record the gap (spec
+  Assumptions) — configuration correctness still reviewable via D4.
 
-```bash
-java -jar target/PairingTimer.jar 30 5 2 4
-```
+## Q5 — Governance & docs (contract C7)
 
-**Expected**: 30s pairing / 5s pause / pause after 2 sessions / 4 total
-sessions — same semantics as before the upgrade.
+- **Do**: Review `.specify/memory/constitution.md` (now v2.0.0: Java 25
+  baseline, Gradle 9.9.4/Kotlin DSL, jpackage, JUnit 6.1.3/Mockito 5.25.0,
+  rationale recorded — D9) and `README.md` (Java 25+ stated; `./gradlew`
+  commands; jar name/path corrected to `build/libs/PairingTimer.jar`;
+  packaging outputs + Windows shape change documented — D10).
+- **Expect**: FR-007/FR-008 satisfied; no stale `mvn` or
+  `ppptimer-1.0-SNAPSHOT.jar` references in README.
 
-## Q4 — Platform distribution paths (C4, C5, SC-003)
+## Q6 — Cleanup
 
-- **This machine (Linux)**: `mvn clean package` must succeed; neither
-  OS-specific profile activates (mac/windows only).
-- **macOS** (maintainer machine, release checklist): `mvn clean package`
-  in the repo produces the `.app` bundle; double-click launches on a
-  Java 25+ machine. If osxappbundle 1.0-alpha-2 fails, apply the
-  degradation clause (contract C4) and file a follow-up issue.
-- **Windows** (release checklist): `mvn clean package` produces
-  `current/PairingTimer.exe`; on a machine without Java 25+ the exe shows
-  a JRE-version error (proof the `minVersion=25` gate works); with
-  Java 25+ it launches the UI.
-
-## Q5 — Governance & docs (C7, FR-007, FR-008, SC-005..SC-007)
-
-```bash
-git diff HEAD -- .specify/memory/constitution.md README.md
-```
-
-**Expected**:
-- Constitution at **v2.0.0**: Principle II retitled to Java 25 baseline,
-  Technology Stack table updated (JUnit Jupiter 6.1.3, Mockito 5.25.0,
-  pinned plugins), amendment rationale + migration note recorded, and the
-  amendment committed **before or with** the pom change.
-- README states minimum runtime **Java 25+**.
-- `git diff HEAD -- src/main/java` is **empty** (invariant I3, FR-001).
-
-## Q6 — Cleanup check
-
-```bash
-git status --short
-```
-
-**Expected**: only intended files changed — `pom.xml`,
-`src/test/java/de/itoast/pairingtimer/TimerPanelTest.java`,
-`.specify/memory/constitution.md`, `README.md` (plus this spec's own
-artifacts). No stray files, no `target/` or IDE artifacts tracked.
+- **Do**: `git status` → only intended changes tracked; `.gradle/` and
+  `build/` ignored. Confirm legacy `current/3ptimer.exe`,
+  `current/ppptimer-1.0-SNAPSHOT.jar`, and `target/` untouched (D7).
+- **Expect**: Working tree clean after commits; constitution amendment
+  committed before/with the migration (I6).

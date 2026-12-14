@@ -1,80 +1,83 @@
-# Contract: Distribution Artifacts & Launch Behavior
+# Contracts: Distribution Artifacts & Build Interfaces
 
-**Feature**: `specs/001-update-dependencies-jdk-lts`
+**Feature**: 001-update-dependencies-jdk-lts | **Date**: 2026-12-14
 
-The user-facing contracts of 3ptimer that this upgrade MUST NOT regress
-(FR-001, FR-005, Constitution V). Each contract states its pre-upgrade
-guarantee and its post-upgrade guarantee; validation scenarios in
-[`quickstart.md`](../quickstart.md) reference these IDs.
-
----
+User-facing and contributor-facing guarantees that MUST NOT regress across
+the Maven → Gradle / Java 25 migration. "Pre" = current Maven build;
+"Post" = new Gradle build. Degradation clauses note accepted, documented
+changes (from Clarifications session 2026-12-14).
 
 ## C1 — Zero-argument launch
 
-- **Guarantee (unchanged)**: `java -jar PairingTimer.jar` (or double-click
-  bundle/exe) starts the timer UI with sensible defaults: 60s pairing,
-  10s pause, no pause between sessions, unlimited sessions.
-- **Post-upgrade delta**: requires a **Java 25+** runtime; behavior and
-  defaults identical.
-- **Validation**: Q3 (jar launch on the dev machine).
+- **Pre**: Double-clicking / running the packaged artifact with no arguments
+  starts the timer with built-in defaults (Constitution V zero-config).
+- **Post**: Identical. jpackage app-images bundle a trimmed runtime, so
+  launch requires no JRE installation on the target machine — the
+  zero-config promise is *strengthened*.
 
-## C2 — Positional CLI arguments
+## C2 — Command-line arguments
 
-- **Guarantee (unchanged)**: positional args
-  `<pairingSeconds> <pauseSeconds> <sessionsBeforePause> <totalSessions>`
-  are accepted in that order, each optional, parsed exactly as today
-  (`TimerConfiguration.configure(args)` — untouched).
-- **Post-upgrade delta**: none (no source change).
-- **Validation**: Q3b (spot-check with args, e.g. `java -jar target/PairingTimer.jar 30 5`).
+- **Pre**: `java -jar <jar> <arg1> <arg2> <arg3> <arg4>` (four positional
+  numeric parameters controlling the timer sequence; see README example
+  `600 300 4 5`).
+- **Post**: Unchanged argument parsing and semantics (FR-005 behavior
+  freeze; `src/main/java/**` untouched, I3). Only the jar *path* in launch
+  instructions changes (C3).
 
-## C3 — Plain jar distribution
+## C3 — Plain jar
 
-- **Artifact**: `target/PairingTimer.jar`, executable jar with manifest
-  `Main-Class: de.itoast.pairingtimer.App`.
-- **Post-upgrade**: same name, same main class, built with
-  maven-jar-plugin 3.5.1 targeting Java 25 bytecode (major version 69).
-- **Validation**: Q2 (build), Q3 (run).
+- **Pre**: `target/PairingTimer.jar` (Maven `finalName PairingTimer`;
+  README's `ppptimer-1.0-SNAPSHOT.jar` example is stale — fixed under
+  FR-008).
+- **Post**: `build/libs/PairingTimer.jar` — same base name, same
+  `Main-Class: de.itoast.pairingtimer.App` manifest, zero runtime
+  dependencies inside (SC-007). Location follows Gradle convention; the
+  rename in docs is part of FR-008.
+- **Degradation clause**: Path change is expected and documented; any
+  external script pinning `target/PairingTimer.jar` must update (none known
+  in-repo).
 
-## C4 — macOS app bundle (mac profile, auto-activated)
+## C4 — macOS application bundle
 
-- **Artifact**: `.app` bundle produced by
-  `org.codehaus.mojo:osxappbundle-maven-plugin` during `package`.
-- **Post-upgrade**: plugin bumped to 1.0-alpha-2; `jvmVersion` no longer
-  claims 1.7+; bundle requires Java 25+ at runtime.
-- **Degradation clause** (research R5): if the alpha plugin cannot build
-  on the maintainer's mac with the new toolchain, the jar (C3) remains the
-  guaranteed mac artifact and a follow-up issue is filed; the build MUST
-  NOT fail the whole `package` run for this alone unless trivially fixable.
-- **Validation**: Q4 (release checklist on macOS — outside this Linux
-  machine; tracked, not blocking merge per SC-003's jar-first gate).
+- **Pre**: `osxappbundle-maven-plugin` (unmaintained since 2008) → .app via
+  Maven windows/mac profiles.
+- **Post**: `packageMacApp` task → `jpackage --type app-image` →
+  `current/PairingTimer/PairingTimer.app`; launches the timer with bundled
+  runtime; mac build host only.
+- **Degradation clause**: Bundle now carries a bundled JRE (larger download,
+  zero end-user setup). Plugin is replaced, not ported (clarification Q2).
+  Verification gap: only runnable on macOS hosts (spec Assumptions).
 
-## C5 — Windows executable (windows profile, auto-activated)
+## C5 — Windows executable
 
-- **Artifact**: `current/PairingTimer.exe` (GUI header type) produced by
-  `com.akathist.maven.plugins.launch4j:launch4j-maven-plugin` 2.7.0.
-- **Post-upgrade**:
-  - plugin pinned 2.7.0 (was unpinned);
-  - `<jre><minVersion>` = `25` (was `1.7.0`) — exe refuses older JREs;
-  - `<jar>` path fixed to `target/PairingTimer.jar` (was the stale
-    `target/ppptimer-1.0-SNAPSHOT.jar` — latent bug, see research R6).
-- **Validation**: Q4 (release checklist on Windows — tracked, not
-  blocking merge per SC-003's jar-first gate).
+- **Pre**: `launch4j-maven-plugin` windows profile → single exe
+  (`target/PairingTimer.exe` intent; actually broken — stale
+  `ppptimer-1.0-SNAPSHOT.jar` input path, `minVersion 1.7.0`).
+- **Post**: `packageWindowsApp` task → `jpackage --type app-image` →
+  `current/PairingTimer/PairingTimer.exe` — **portable app-image folder**
+  containing the exe + bundled runtime; windows build host only; **no WiX
+  or installer tooling** required on the build machine.
+- **Degradation clause (accepted, clarifications Q2/Q3)**: Artifact shape
+  changes from a single launcher exe to a portable folder. The exe remains
+  double-clickable and launches the timer. The pre-migration exe build was
+  already broken, so this is a replacement, not a regression. Must be
+  documented in README (FR-008).
 
-## C6 — Headless test seam (developer-facing contract)
+## C6 — Headless test seam
 
-- **Guarantee (unchanged)**: `TimerPanel` rendering logic is exercisable
-  without a display via the fake `Graphics2D` in `TimerPanelTest`
-  (Constitution IV).
-- **Post-upgrade**: same seam, now running on JUnit Jupiter 6.1.3 +
-  Mockito 5.25.0 under Surefire 3.6.1; `mvn test` green is a merge gate.
-- **Validation**: Q2 (test run; test count must not silently drop).
+- **Pre**: `mvn test` runs the full `TimerPanelTest` suite (fake
+  `Graphics2D`, no display required).
+- **Post**: `./gradlew test` runs the same suite (same test count, I4) via
+  the native JUnit Platform on Jupiter 6.1.3 + Mockito 5.25.0; still
+  headless. Green suite is the merge gate (Constitution IV / SC-004).
 
-## C7 — Governance contract (constitution)
+## C7 — Governance & documentation interfaces
 
-- **Guarantee**: `.specify/memory/constitution.md` is authoritative for
-  the stack; changes to platform guarantees require an amendment with
-  version bump + rationale *before* merge.
-- **Post-upgrade**: constitution v2.0.0 committed together with (or
-  before) the toolchain change; README updated to Java 25+ (FR-008).
-- **Validation**: Q5 (diff review of `.specify/memory/constitution.md`
-  and `README.md`).
+- **Constitution**: v1.0.0 → v2.0.0 amendment committed before/with the
+  migration (FR-007, I6); records Java 25 baseline, Gradle, jpackage, test
+  stack, rationale.
+- **README**: Java 25+ minimum; `./gradlew` commands; corrected jar name
+  and path; packaging outputs and Windows shape change documented
+  (FR-008, I7, SC-006).
+- **Repository hygiene**: wrapper committed; `.gradle/`, `build/` ignored;
+  `pom.xml` deleted — no conflicting second build system (FR-011, SC-008).
