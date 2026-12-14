@@ -1,50 +1,111 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Pairing Timer (3ptimer) Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Single Purpose, Small Footprint
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+The app does exactly one job: alternate pairing sessions and pauses for
+pair programming. Every change MUST keep the app's scope limited to this
+purpose; features outside pairing/pause timing MUST be rejected or split
+into a separate project. Dependencies, abstractions, and UI elements MUST
+be justified by the single purpose; unjustified additions MUST be removed.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+Rationale: 3ptimer exists because two separate timer apps (Minutes and
+Healthier) diverged; its value is one focused tool. Complexity is a
+maintenance cost this project cannot afford.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. Java 7 Baseline, Zero Runtime Dependencies
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+The codebase MUST compile and run on Java 7 (source/target 1.7) and MUST
+NOT introduce runtime (compile-scope) dependencies. Test-scope libraries
+(JUnit, Mockito) are allowed. A new runtime dependency or a Java version
+bump requires a constitution amendment before it is merged.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+Rationale: the distribution targets (macOS bundle, Windows exe, plain
+jar) promise "runs on any JRE 1.7+ machine"; the current build ships no
+runtime libraries and must stay that way.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. Composition over Inheritance
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+New behavior MUST be built by composing small, collaborating objects
+rather than extending existing classes. The `AngleTimer` interface is the
+reference pattern: `PairingTimer` and `PauseTimer` implement it, and
+`TimerPanel` consumes any implementation. Deep inheritance hierarchies
+MUST NOT be introduced.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+Rationale: established by the project's own refactor history
+("Composition over inheritance", MenuItem refactor); it keeps timers
+interchangeable and testable.
+
+### IV. Headless-Testable Core
+
+Timer logic, configuration, and time formatting MUST live outside Swing
+classes and MUST be exercisable without a display, as `TimerPanelTest`
+does with a fake `Graphics2D` and mocked `AngleTimer`. The full test
+suite (`mvn test`) MUST pass before any change is committed. New logic
+MUST ship with tests; pure rendering code MAY be exempt only when no
+headless seam exists, and creating such a seam is preferred.
+
+Rationale: the README records that the project is not strictly TDD, but
+tests exist and a pre-commit gate is part of its history; this principle
+keeps that promise testable without mandating test-first ceremony.
+
+### V. Cross-Platform, Zero-Config Launch
+
+The app MUST start with zero arguments using sensible defaults and MUST
+accept the documented positional arguments (pairing seconds, pause
+seconds, sessions before pause, total sessions). Builds MUST keep working
+for all three distributions: plain jar, macOS app bundle (auto-activated
+on mac), and Windows executable (launch4j, auto-activated on windows).
+
+Rationale: the README documents both launch modes and the pom profiles
+produce native bundles per OS; a change that breaks either platform's
+packaging is a regression.
+
+## Technology Stack & Constraints
+
+- Language: Java 7 (`source`/`target` 1.7), UTF-8 source encoding.
+- Build: Maven (`pom.xml`), artifact `de.neuland:pairing-timer`, final
+  name `PairingTimer`, main class `de.itoast.pairingtimer.App`.
+- UI: Java Swing only; no additional GUI frameworks.
+- Test libraries: JUnit 4.9 and Mockito 1.9.0 (test scope only).
+- Packaging: `maven-jar-plugin` for the jar; `osxappbundle-maven-plugin`
+  (macOS profile) and `launch4j-maven-plugin` (Windows profile) produce
+  native bundles into `current/`.
+- License: GNU GPL v2 (see `LICENSE.md`); all contributed code MUST be
+  compatible with GPL v2.
+- IDE artifacts (`.idea`, `*.iml`) and build output (`target/`) MUST stay
+  out of version control (see `.gitignore`).
+
+## Development Workflow
+
+- Build and verify with Maven: `mvn clean package` (or `mvn test` for the
+  test gate alone). The suite MUST be green before commit; a pre-commit
+  test gate is part of the project's history.
+- Changes follow the Spec Kit workflow: specify → plan → tasks →
+  implement, with features numbered sequentially (see `.specify/`).
+- Each feature's tasks MUST list the constitution principles it touches;
+  any added complexity MUST be justified against Principle I.
+- Release binaries for the current version are kept in `current/`.
+- Review: every change MUST be checked against the Core Principles;
+  violations block merge until resolved or amended through Governance.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This constitution supersedes all other development practices for this
+project. Where a principle conflicts with a convention, habit, or tool
+default, the constitution wins unless amended here first.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+- Amendments: any change to this file MUST update the version line and
+  record its rationale. Reinterpretations that break existing behavior
+  require a migration note for the affected code.
+- Versioning policy: MAJOR for removed or redefined principles or changed
+  platform guarantees; MINOR for new principles or materially expanded
+  sections; PATCH for clarifications and wording fixes.
+- Compliance review: every feature plan and code review MUST verify
+  compliance with the Core Principles; unjustified complexity or principle
+  violations MUST be called out explicitly.
+- Runtime guidance: this file, together with `README.md` and `pom.xml`,
+  is the authoritative source for stack, workflow, and launch behavior.
+
+**Version**: 1.0.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-14
