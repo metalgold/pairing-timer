@@ -14,16 +14,22 @@ Rationale: 3ptimer exists because two separate timer apps (Minutes and
 Healthier) diverged; its value is one focused tool. Complexity is a
 maintenance cost this project cannot afford.
 
-### II. Java 7 Baseline, Zero Runtime Dependencies
+### II. Java 25 LTS Baseline, Zero Runtime Dependencies
 
-The codebase MUST compile and run on Java 7 (source/target 1.7) and MUST
-NOT introduce runtime (compile-scope) dependencies. Test-scope libraries
-(JUnit, Mockito) are allowed. A new runtime dependency or a Java version
-bump requires a constitution amendment before it is merged.
+The codebase MUST compile and run on Java 25 LTS (Gradle toolchain
+`languageVersion = 25`, compiler `options.release = 25`) and Java 25+ is
+the minimum end-user runtime. The project MUST NOT introduce runtime
+(compile-scope) dependencies. Test-scope libraries (JUnit, Mockito) are
+allowed. A new runtime dependency or a Java version bump requires a
+constitution amendment before it is merged.
 
-Rationale: the distribution targets (macOS bundle, Windows exe, plain
-jar) promise "runs on any JRE 1.7+ machine"; the current build ships no
-runtime libraries and must stay that way.
+Rationale (amended 2026-12-14, v2.0.0): the previous Java 7 baseline was
+set in 2012-era tooling and is no longer obtainable or supportable on
+current platforms; Java 25 is the current LTS and the newest baseline
+that modern build tooling (Gradle 9.x) fully supports. The
+zero-runtime-dependency rule is unchanged: the build ships no runtime
+libraries and must stay that way (jpackage-bundled runtimes are
+packaging outputs, not project dependencies).
 
 ### III. Composition over Inheritance
 
@@ -42,9 +48,9 @@ interchangeable and testable.
 Timer logic, configuration, and time formatting MUST live outside Swing
 classes and MUST be exercisable without a display, as `TimerPanelTest`
 does with a fake `Graphics2D` and mocked `AngleTimer`. The full test
-suite (`mvn test`) MUST pass before any change is committed. New logic
-MUST ship with tests; pure rendering code MAY be exempt only when no
-headless seam exists, and creating such a seam is preferred.
+suite (`./gradlew test`) MUST pass before any change is committed. New
+logic MUST ship with tests; pure rendering code MAY be exempt only when
+no headless seam exists, and creating such a seam is preferred.
 
 Rationale: the README records that the project is not strictly TDD, but
 tests exist and a pre-commit gate is part of its history; this principle
@@ -55,33 +61,45 @@ keeps that promise testable without mandating test-first ceremony.
 The app MUST start with zero arguments using sensible defaults and MUST
 accept the documented positional arguments (pairing seconds, pause
 seconds, sessions before pause, total sessions). Builds MUST keep working
-for all three distributions: plain jar, macOS app bundle (auto-activated
-on mac), and Windows executable (launch4j, auto-activated on windows).
+for all three distributions: plain jar (any OS), macOS app bundle
+(`packageMacApp`, registered on mac hosts), and Windows portable
+app-image (`packageWindowsApp`, registered on windows hosts). Native
+bundles are produced with JDK-built-in `jpackage` and carry a bundled
+runtime, so end users need no JRE installation.
 
-Rationale: the README documents both launch modes and the pom profiles
-produce native bundles per OS; a change that breaks either platform's
+Rationale: the README documents both launch modes; OS-conditional Gradle
+tasks (replacing the former Maven profiles) produce native bundles per
+OS with a JDK-maintained tool; a change that breaks either platform's
 packaging is a regression.
 
 ## Technology Stack & Constraints
 
-- Language: Java 7 (`source`/`target` 1.7), UTF-8 source encoding.
-- Build: Maven (`pom.xml`), artifact `de.neuland:pairing-timer`, final
+- Language: Java 25 LTS (Gradle toolchain + `options.release = 25`),
+  UTF-8 source encoding.
+- Build: Gradle 9.9.4 (Kotlin DSL, committed wrapper — `./gradlew` is
+  self-sufficient), artifact `de.neuland:pairing-timer`, archive base
   name `PairingTimer`, main class `de.itoast.pairingtimer.App`.
 - UI: Java Swing only; no additional GUI frameworks.
-- Test libraries: JUnit 4.9 and Mockito 1.9.0 (test scope only).
-- Packaging: `maven-jar-plugin` for the jar; `osxappbundle-maven-plugin`
-  (macOS profile) and `launch4j-maven-plugin` (Windows profile) produce
-  native bundles into `current/`.
+- Test libraries: JUnit Jupiter 6.1.3 (via `junit-bom`) and Mockito
+  5.25.0 (`mockito-core`; test scope only).
+- Packaging: the `jar` task for the plain jar
+  (`build/libs/PairingTimer.jar`); OS-conditional `packageMacApp`
+  (macOS) and `packageWindowsApp` (Windows) tasks drive JDK-built-in
+  `jpackage --type app-image`, producing native bundles into
+  `current/PairingTimer/` with a bundled runtime. No WiX or installer
+  tooling required.
 - License: GNU GPL v2 (see `LICENSE.md`); all contributed code MUST be
   compatible with GPL v2.
-- IDE artifacts (`.idea`, `*.iml`) and build output (`target/`) MUST stay
-  out of version control (see `.gitignore`).
+- IDE artifacts (`.idea`, `*.iml`), Gradle state (`.gradle/`), and build
+  output (`build/`, legacy `target/`) MUST stay out of version control
+  (see `.gitignore`).
 
 ## Development Workflow
 
-- Build and verify with Maven: `mvn clean package` (or `mvn test` for the
-  test gate alone). The suite MUST be green before commit; a pre-commit
-  test gate is part of the project's history.
+- Build and verify with Gradle: `./gradlew clean build` (or
+  `./gradlew test` for the test gate alone; `./gradlew jar` for the
+  plain jar). The suite MUST be green before commit; a pre-commit test
+  gate is part of the project's history.
 - Changes follow the Spec Kit workflow: specify → plan → tasks →
   implement, with features numbered sequentially (see `.specify/`).
 - Each feature's tasks MUST list the constitution principles it touches;
@@ -105,7 +123,50 @@ default, the constitution wins unless amended here first.
 - Compliance review: every feature plan and code review MUST verify
   compliance with the Core Principles; unjustified complexity or principle
   violations MUST be called out explicitly.
-- Runtime guidance: this file, together with `README.md` and `pom.xml`,
-  is the authoritative source for stack, workflow, and launch behavior.
+- Runtime guidance: this file, together with `README.md` and
+  `build.gradle.kts`, is the authoritative source for stack, workflow,
+  and launch behavior.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-14
+**Version**: 2.0.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-14
+
+## Amendment Record
+
+### v2.0.0 (2026-12-14) — MAJOR: Java 25 LTS baseline, Maven → Gradle, jpackage
+
+**Rationale** (feature `001-update-dependencies-jdk-lts`, FR-007): the
+toolchain had drifted from anything current and supportable — a Java 7
+baseline from 2012-era tooling, a Maven build pinned to discontinued
+test libraries (JUnit 4.9, `mockito-all` 1.9.0), and packaging plugins
+that are unmaintained since 2008 (osxappbundle) or broken (launch4j
+profile referenced a stale jar path and a `minVersion 1.7.0` that would
+block modern runtimes). This amendment redefines Principle II's baseline
+(MAJOR: changed platform guarantee) and the named technology stack:
+
+- Principle II: Java 7 baseline → **Java 25 LTS** baseline (toolchain 25,
+  `release 25`); minimum end-user runtime Java 25+. Zero-runtime-
+  dependency rule unchanged.
+- Build: Maven (`pom.xml`) → **Gradle 9.9.4, Kotlin DSL, committed
+  wrapper**. `pom.xml` is deleted; no conflicting second build system.
+- Packaging: `osxappbundle-maven-plugin` + `launch4j-maven-plugin`
+  (Maven profiles) → **`jpackage` (JDK-built-in)** via OS-conditional
+  Gradle tasks `packageMacApp` / `packageWindowsApp`, app-image type,
+  bundled runtime, output `current/PairingTimer/`.
+- Test stack: JUnit 4.9 + Mockito 1.9.0 → **JUnit Jupiter 6.1.3 +
+  Mockito 5.25.0**; `TimerPanelTest` migrated imports/annotations only.
+- Workflow commands: `mvn …` → **`./gradlew build|test|jar`**.
+
+**Migration note**: application sources (`src/main/java/**`) are
+byte-identical across the migration (behavior freeze, FR-001). The only
+source change is the mechanical JUnit 4 → Jupiter migration of
+`TimerPanelTest` (imports + annotations; same test count). User-visible
+degradations, accepted in the feature's clarification session: the
+Windows artifact shape changes from a single launch4j exe (which was
+already broken) to a portable app-image folder
+(`current/PairingTimer/PairingTimer.exe` + bundled runtime); the macOS
+bundle now carries a bundled runtime; the plain jar moves from
+`target/PairingTimer.jar` to `build/libs/PairingTimer.jar`.
+
+### v1.0.0 (2026-12-14) — initial ratification
+
+Original baseline: Java 7, Maven, JUnit 4.9/Mockito 1.9.0, launch4j +
+osxappbundle packaging. Superseded by v2.0.0 above.
