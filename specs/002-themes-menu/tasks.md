@@ -113,7 +113,7 @@ Single Gradle module at repository root: `src/main/java/de/itoast/pairingtimer/`
 **Purpose**: End-to-end verification gates that span all stories.
 
 - [X] T022 Run the full build + test gate: `./gradlew clean build` — entire suite green, including the pre-existing `TimerPanelTest` draw-call log UNCHANGED (C2/FR-004 freeze proof) and all new theme tests (`ThemeIdTest`, `ThemeSettingsTest`, `ThemeCatalogTest`, `ClassicThemeTest`, `SwissThemeTest`, `ThemeSwitchingTest`) per quickstart Q1.
-- [ ] T023 Run quickstart.md scenarios Q1–Q6 end-to-end in order; fix any deviation before reporting completion (outcome mapping table in quickstart.md).
+- [X] T023 Run quickstart.md scenarios Q1–Q6 end-to-end in order; fix any deviation before reporting completion (outcome mapping table in quickstart.md).
 - [X] T024 [P] Verify packaging invariance (contract C7, Constitution II/V): `jar tf build/libs/PairingTimer.jar | grep -i swiss` shows the sprite bundled at `de/itoast/pairingtimer/theme/swiss/`; `build.gradle.kts` is unchanged (jar + `packageMacApp`/`packageWindowsApp` stage the jar, resources ride inside); zero new runtime dependencies were introduced.
 
 ---
