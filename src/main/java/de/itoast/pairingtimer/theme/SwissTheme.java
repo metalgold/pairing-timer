@@ -84,10 +84,11 @@ public class SwissTheme implements Theme {
 
             Rectangle square = centeredSquare(bounds);
 
-            // Layer 2: watch sprite, centered square scale-to-fit (R7)
+            // Layer 2: watch sprite, centered square scale-to-fit (R7).
+            // NOTE: the 6-arg drawImage overload takes (x, y, width, height) —
+            // passing square.x + square.width here would overflow the square.
             if (sprite != null) {
-                g.drawImage(sprite, square.x, square.y,
-                        square.x + square.width, square.y + square.height, null);
+                g.drawImage(sprite, square.x, square.y, square.width, square.height, null);
             }
 
             // Layer 3: countdown progress overlay (read-only AngleTimer)
@@ -121,8 +122,11 @@ public class SwissTheme implements Theme {
     }
 
     /**
-     * Countdown ring on the dial: a static guide track plus the live arc.
-     * Angle semantics match the Classic pie exactly (start 90°, sweep
+     * Countdown ring on the watch: a static guide track plus the live arc,
+     * centered on the polished bezel (sprite radii 334..390px of 1024, so
+     * {@code 0.3535 * side} with a {@code 0.03 * side} stroke stays inside
+     * the bezel and covers no dial element — T019 geometry). Angle
+     * semantics match the Classic pie exactly (start 90°, sweep
      * {@code -angle}); the warning color comes from the timer itself, so the
      * ≤10 s red/gray alternation carries over untouched (C3).
      */
@@ -130,8 +134,8 @@ public class SwissTheme implements Theme {
         double side = square.width;
         double cx = square.getCenterX();
         double cy = square.getCenterY();
-        double r = side * 0.365;
-        double width = side * 0.026;
+        double r = side * 0.3535;
+        double width = side * 0.03;
 
         g.setStroke(new BasicStroke((float) width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
 
@@ -144,21 +148,29 @@ public class SwissTheme implements Theme {
         g.draw(new Arc2D.Double(cx - r, cy - r, 2 * r, 2 * r, 90, -timer.getAngle(), Arc2D.OPEN));
     }
 
-    /** Remaining time, centered on the dial, scaled to the square (legibility, FR-006). */
+    /**
+     * Remaining time in the clear lower half of the dial (the sprite keeps
+     * it free of hands/text — T018/T019), scaled to the square so it stays
+     * legible at a glance from the 400x400 window minimum up (FR-006,
+     * SC-002; every state: idle, pairing countdown, pause countdown).
+     */
     void drawRemainingTime(Graphics2D g, String remainingTime, Rectangle square) {
         if (remainingTime == null || remainingTime.isEmpty()) {
             return;
         }
         double side = square.width;
-        Font font = new Font("SansSerif", Font.BOLD, Math.max(12, (int) (side * 0.085)));
+        Font font = new Font("SansSerif", Font.BOLD, Math.max(12, (int) (side * 0.095)));
         g.setFont(font);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         FontMetrics fm = g.getFontMetrics(font);
         int x = (int) (square.getCenterX() - fm.stringWidth(remainingTime) / 2.0);
-        int y = (int) (square.getCenterY() + fm.getAscent() / 2.0 - side * 0.01);
+        // digit block visually centered at 0.15 * side below the dial center
+        int y = (int) (square.getCenterY() + side * 0.15 + fm.getAscent() / 2.0 - side * 0.01);
 
         // engraved look: light offset below, dark text on top — legible on the light dial
+        int off = Math.max(1, (int) Math.round(side * 0.002));
         g.setColor(new Color(255, 255, 255, 150));
-        g.drawString(remainingTime, x + 1, y + 2);
+        g.drawString(remainingTime, x + off, y + 2 * off);
         g.setColor(new Color(34, 35, 40));
         g.drawString(remainingTime, x, y);
     }
