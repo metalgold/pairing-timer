@@ -30,6 +30,16 @@ public class ThemeSettings {
     }
 
     /**
+     * The app's own persisted settings, stored under the app's package
+     * node ({@code /de/itoast/pairingtimer}; data-model D3, quickstart
+     * Q5). The returned instance is safe for startup resolution and
+     * best-effort saves.
+     */
+    public static ThemeSettings forApp() {
+        return new ThemeSettings(Preferences.userNodeForPackage(ThemeSettings.class));
+    }
+
+    /**
      * Returns the stored theme, or {@link ThemeId#CLASSIC} when the value is
      * missing, unknown, corrupt, or unreadable. Never throws (D3; FR-009).
      */

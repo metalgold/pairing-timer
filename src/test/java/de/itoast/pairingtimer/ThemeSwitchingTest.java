@@ -1,9 +1,12 @@
 package de.itoast.pairingtimer;
 
+import de.itoast.pairingtimer.menus.ThemeMenuItem;
 import de.itoast.pairingtimer.theme.ClassicTheme;
 import de.itoast.pairingtimer.theme.SwissTheme;
 import de.itoast.pairingtimer.theme.ThemeCatalog;
 import de.itoast.pairingtimer.theme.ThemeId;
+import de.itoast.pairingtimer.theme.ThemeSettings;
+import de.itoast.pairingtimer.theme.ThemeTestSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * T014 — the "switching never interrupts a session" guarantee
@@ -103,9 +108,11 @@ public class ThemeSwitchingTest {
 
     @Test
     void menuPathSelectsAndAppliesTheme() {
-        // FR-001/FR-003 via the menu item path: action applies, check follows
-        var classicItem = new de.itoast.pairingtimer.menus.ThemeMenuItem(ThemeId.CLASSIC, timerPanel, themeCatalog);
-        var swissItem = new de.itoast.pairingtimer.menus.ThemeMenuItem(ThemeId.SWISS, timerPanel, themeCatalog);
+        // FR-001/FR-003 via the menu item path: action applies, check follows;
+        // T015: the selection is persisted (best-effort save of the id).
+        ThemeSettings settings = mock(ThemeSettings.class);
+        var classicItem = new ThemeMenuItem(ThemeId.CLASSIC, timerPanel, themeCatalog, settings);
+        var swissItem = new ThemeMenuItem(ThemeId.SWISS, timerPanel, themeCatalog, settings);
 
         assertTrue(classicItem.isSelected(), "Classic is checked by default");
         assertFalse(swissItem.isSelected());
@@ -114,23 +121,29 @@ public class ThemeSwitchingTest {
         assertInstanceOf(SwissTheme.class, timerPanel.getTheme());
         assertTrue(swissItem.isSelected(), "Swiss is checked after selection");
         assertFalse(classicItem.isSelected());
+        verify(settings).save(ThemeId.SWISS);
 
         classicItem.doClick();
         assertInstanceOf(ClassicTheme.class, timerPanel.getTheme());
         assertTrue(classicItem.isSelected());
         assertFalse(swissItem.isSelected());
+        verify(settings).save(ThemeId.CLASSIC);
     }
 
     @Test
     void swissMenuItemFallsBackToClassicWhenSpriteMissing() {
         // C6 through the menu path: an unavailable sprite resolves to
         // Classic, and the menu check reflects what is actually rendered.
-        ThemeCatalog broken = de.itoast.pairingtimer.theme.ThemeTestSupport.catalogWithUnavailableSwiss();
-        var swissItem = new de.itoast.pairingtimer.menus.ThemeMenuItem(ThemeId.SWISS, timerPanel, broken);
+        // The user's choice is still persisted (the fallback is a render
+        // concern, not a preference one).
+        ThemeCatalog broken = ThemeTestSupport.catalogWithUnavailableSwiss();
+        ThemeSettings settings = mock(ThemeSettings.class);
+        var swissItem = new ThemeMenuItem(ThemeId.SWISS, timerPanel, broken, settings);
 
         swissItem.doClick();
 
         assertInstanceOf(ClassicTheme.class, timerPanel.getTheme());
         assertTrue(swissItem.isSelected(), "Swiss item stays checked because the panel renders Classic — the fallback");
+        verify(settings).save(ThemeId.SWISS);
     }
 }

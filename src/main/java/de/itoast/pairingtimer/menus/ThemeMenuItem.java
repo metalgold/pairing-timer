@@ -3,6 +3,7 @@ package de.itoast.pairingtimer.menus;
 import de.itoast.pairingtimer.TimerPanel;
 import de.itoast.pairingtimer.theme.ThemeCatalog;
 import de.itoast.pairingtimer.theme.ThemeId;
+import de.itoast.pairingtimer.theme.ThemeSettings;
 
 import javax.swing.*;
 import java.awt.event.ActionEvent;
@@ -16,23 +17,27 @@ import java.util.Objects;
  * {@code getText()}/{@code isSelected()} are overridden and the action
  * listener is wired in the constructor.
  *
- * <p>The action is purely visual (contract C4/R5): it resolves the theme
- * through the {@link ThemeCatalog} and calls {@link TimerPanel#setTheme},
- * which repaints. It NEVER calls {@code restart()} or the
+ * <p>The action (D7): {@code ThemeSettings.save(id)} (best-effort —
+ * a failed write never propagates, contract C5) →
+ * {@code ThemeCatalog.resolve(id)} → {@link TimerPanel#setTheme}, which
+ * repaints. It NEVER calls {@code restart()} or the
  * {@code ConfiguationChangeListener} path, so a running countdown keeps
- * going untouched (FR-003/FR-007). Persistence ({@code ThemeSettings.save})
- * is added on top by US2 task T015.</p>
+ * going untouched (FR-003/FR-007). Persistence (FR-008) was added on
+ * top of the US1 action by T015.</p>
  */
 public class ThemeMenuItem extends JRadioButtonMenuItem {
 
     private final ThemeId themeId;
     private final TimerPanel timerPanel;
     private final ThemeCatalog themeCatalog;
+    private final ThemeSettings themeSettings;
 
-    public ThemeMenuItem(final ThemeId themeId, final TimerPanel timerPanel, final ThemeCatalog themeCatalog) {
+    public ThemeMenuItem(final ThemeId themeId, final TimerPanel timerPanel, final ThemeCatalog themeCatalog,
+                         final ThemeSettings themeSettings) {
         this.themeId = Objects.requireNonNull(themeId, "themeId");
         this.timerPanel = Objects.requireNonNull(timerPanel, "timerPanel");
         this.themeCatalog = Objects.requireNonNull(themeCatalog, "themeCatalog");
+        this.themeSettings = Objects.requireNonNull(themeSettings, "themeSettings");
         addActionListener(createAction());
     }
 
@@ -66,7 +71,9 @@ public class ThemeMenuItem extends JRadioButtonMenuItem {
         return new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                // Rendering-only swap + repaint; never restart() (C4).
+                // Persist the user's choice (best-effort, C5 — save never
+                // throws), then swap rendering + repaint; never restart() (C4).
+                themeSettings.save(themeId);
                 timerPanel.setTheme(themeCatalog.resolve(themeId));
             }
         };

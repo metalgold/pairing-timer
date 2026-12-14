@@ -7,6 +7,7 @@ import de.itoast.pairingtimer.menus.PauseDurationMenuItem;
 import de.itoast.pairingtimer.menus.ThemeMenuItem;
 import de.itoast.pairingtimer.theme.ThemeCatalog;
 import de.itoast.pairingtimer.theme.ThemeId;
+import de.itoast.pairingtimer.theme.ThemeSettings;
 
 import javax.swing.*;
 import java.awt.*;
@@ -17,6 +18,7 @@ public class TimerFrame extends JFrame implements ConfiguationChangeListener {
     private final TimerPanel timerPanel;
     private TimerConfiguration timerConfiguration;
     private final ThemeCatalog themeCatalog = new ThemeCatalog();
+    private final ThemeSettings themeSettings = ThemeSettings.forApp();
 
     public TimerFrame(final TimerPanel timerPanel, TimerConfiguration timerConfiguration) throws HeadlessException {
         timerConfiguration.setConfiguationChangeListener(this);
@@ -58,7 +60,7 @@ public class TimerFrame extends JFrame implements ConfiguationChangeListener {
         JMenu theme = new JMenu("Theme");
         ButtonGroup group = new ButtonGroup();
         for (ThemeId themeId : themeCatalog.list()) {
-            ThemeMenuItem item = new ThemeMenuItem(themeId, timerPanel, themeCatalog);
+            ThemeMenuItem item = new ThemeMenuItem(themeId, timerPanel, themeCatalog, themeSettings);
             group.add(item);
             theme.add(item);
         }
