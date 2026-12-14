@@ -38,7 +38,9 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
  *
  * <p>003 T005 extends the recorded sequence with the single live hand
  * (data-model DM1: exactly one shadow-fill + one hand-fill per frame, CS1)
- * and pins the read-only timer contract (CS2).</p>
+ * and pins the read-only timer contract (CS2). 003 T006 adds real
+ * {@code BufferedImage} pixel probes proving the DM1 angle mapping
+ * headlessly (CS2, CS3, quickstart Q3).</p>
  */
 public class SwissThemeTest extends Graphics2D {
     private StringBuilder paintingResult = new StringBuilder("");
@@ -213,6 +215,138 @@ public class SwissThemeTest extends Graphics2D {
             assertNotEquals(0xFF404040, centre, "sprite must cover the dial centre");
             assertEquals(0xFF404040, corner, "corner stays the darkGray panel background");
         }
+    }
+
+    /**
+     * 003 T006 (quickstart Q3): headless {@code BufferedImage} pixel probes
+     * proving the DM1 angle mapping on a real render — not just the recorded
+     * draw sequence. At angle 0 the hand pixels sit on the vertical axis
+     * above the pivot (12 o'clock, FR-004) while the symmetric pixels below
+     * show pure dial; at 90/270 the hand lies right/left of the pivot; at a
+     * mid-countdown diagonal it appears along the expected ray; a full
+     * revolution (360) is pixel-identical to the rest position (CS3 — the
+     * session reset shows no visible jump). The probe render also pins CS2:
+     * the timer is read, never mutated.
+     */
+    @Test
+    public void handPixelProbeProvesTheAngleMappingHeadlessly() {
+        // 400x400 bounds -> square (10,5,390,390), pivot (205,200),
+        // tipR = 0.28 * 390 (002 T019 geometry + 003 DM1).
+        Rectangle square = new Rectangle(10, 5, 390, 390);
+
+        AngleTimer idleTimer = timer(0.0);
+        BufferedImage idle = renderOnRealImage(idleTimer);
+        BufferedImage threeOClock = renderOnRealImage(timer(90.0));
+        BufferedImage nineOClock = renderOnRealImage(timer(270.0));
+        BufferedImage midCountdown = renderOnRealImage(timer(45.0));
+        BufferedImage fullTurn = renderOnRealImage(timer(360.0));
+
+        // FR-004 / CS3 rest: at angle 0 the single hand rests at 12 o'clock —
+        // blued-steel hand pixels on the vertical axis above the pivot.
+        assertHandOnRay(idle, square, 0.0, "angle 0 (12 o'clock)");
+
+        // FR-004: the symmetric pixels below the pivot show pure dial, not
+        // hand — and are identical to the same world pixels in the angle-90
+        // render, where the hand points elsewhere (proves they are dial).
+        for (double f : new double[]{0.40, 0.55, 0.70}) {
+            int belowIdle = pixelBelowPivot(idle, square, f);
+            assertTrue(bluedSteelDistance(belowIdle) > 120,
+                    "below the pivot at angle 0 must show dial, not hand (f=" + f
+                            + ") but was " + Integer.toHexString(belowIdle));
+            assertEquals(belowIdle, pixelBelowPivot(threeOClock, square, f),
+                    "pixels below the pivot must be pure dial at both angles (f=" + f + ")");
+        }
+
+        // 3 o'clock / 9 o'clock: the hand lies right / left of the pivot,
+        // and the opposite ray still shows dial.
+        assertHandOnRay(threeOClock, square, 90.0, "angle 90 (3 o'clock)");
+        assertDialOnRay(threeOClock, square, 270.0, "opposite ray at angle 90");
+        assertHandOnRay(nineOClock, square, 270.0, "angle 270 (9 o'clock)");
+        assertDialOnRay(nineOClock, square, 90.0, "opposite ray at angle 270");
+
+        // Mid-countdown (diagonal): the hand appears along the expected ray.
+        assertHandOnRay(midCountdown, square, 45.0, "mid-countdown angle 45");
+        assertDialOnRay(midCountdown, square, 225.0, "opposite ray at angle 45");
+
+        // CS3: one full revolution lands pixel-identically on the rest
+        // position — 360 -> 0 reset shows no visible jump.
+        for (double f : new double[]{0.40, 0.55}) {
+            for (double d : new double[]{-2, 0, 2}) {
+                assertEquals(pixel(fullTurn, square, 0.0, f, d),
+                        pixel(idle, square, 0.0, f, d),
+                        "360 deg must equal the 0 deg rest position (f=" + f + ", d=" + d + ")");
+            }
+        }
+
+        // CS2: the pixel probe never mutates the timer — only the two
+        // expected reads (hand angle + live-arc extent) and the warning color.
+        verify(idleTimer, times(2)).getAngle();
+        verify(idleTimer).determineColorAccordingToRemainingTime(any(Graphics2D.class));
+        verifyNoMoreInteractions(idleTimer);
+    }
+
+    /** Renders the Swiss theme onto a real headless BufferedImage (Constitution IV). */
+    private BufferedImage renderOnRealImage(AngleTimer timer) {
+        BufferedImage image = new BufferedImage(400, 400, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        try {
+            swiss.draw(g, timer, new Rectangle(0, 0, 400, 400), "");
+        } finally {
+            g.dispose();
+        }
+        return image;
+    }
+
+    /**
+     * Samples the hand ray per DM1: fraction {@code f} of tipR from the
+     * pivot along the hand direction, {@code d} pixels across the axis.
+     * Negative f samples the opposite ray behind the pivot.
+     */
+    private static int pixel(BufferedImage image, Rectangle square, double angle, double f, double d) {
+        double theta = Math.toRadians(angle - 90);
+        double tipR = square.width * 0.28;
+        return image.getRGB(
+                (int) Math.round(square.getCenterX() + f * tipR * Math.cos(theta) - d * Math.sin(theta)),
+                (int) Math.round(square.getCenterY() + f * tipR * Math.sin(theta) + d * Math.cos(theta)));
+    }
+
+    /** Samples directly below the pivot — a world point independent of the hand direction. */
+    private static int pixelBelowPivot(BufferedImage image, Rectangle square, double f) {
+        return image.getRGB((int) Math.round(square.getCenterX()),
+                (int) Math.round(square.getCenterY() + f * square.width * 0.28));
+    }
+
+    /**
+     * Asserts blued-steel hand pixels along the ray at f = 0.40/0.55,
+     * d = ±2 — inside the kite at every probed angle (the hand narrows
+     * towards its tip, so the samples stay mid-span).
+     */
+    private static void assertHandOnRay(BufferedImage image, Rectangle square, double angle, String what) {
+        for (double f : new double[]{0.40, 0.55}) {
+            for (double d : new double[]{-2, 2}) {
+                int rgb = pixel(image, square, angle, f, d);
+                assertTrue(bluedSteelDistance(rgb) <= 48,
+                        what + ": expected blued steel (24,42,100) at f=" + f + ", d=" + d
+                                + " but was " + Integer.toHexString(rgb));
+            }
+        }
+    }
+
+    /** Asserts dial pixels (no hand) along the ray at f = 0.40/0.55/0.70 on the axis. */
+    private static void assertDialOnRay(BufferedImage image, Rectangle square, double angle, String what) {
+        for (double f : new double[]{0.40, 0.55, 0.70}) {
+            int rgb = pixel(image, square, angle, f, 0);
+            assertTrue(bluedSteelDistance(rgb) > 120,
+                    what + ": expected dial pixels at f=" + f
+                            + " but found hand blue " + Integer.toHexString(rgb));
+        }
+    }
+
+    /** Channel-sum distance from the DM1 blued-steel hand color (24,42,100). */
+    private static int bluedSteelDistance(int rgb) {
+        return Math.abs(((rgb >> 16) & 255) - 24)
+                + Math.abs(((rgb >> 8) & 255) - 42)
+                + Math.abs((rgb & 255) - 100);
     }
 
     @Test
