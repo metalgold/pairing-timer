@@ -7,16 +7,31 @@ However I saw the two timers diverge, so I wanted the functionality in one app.
 
 Developer Warning: This is not the TTD approach right now. It's the [Worse Is Better](http://en.wikipedia.org/wiki/Worse_is_better).
 
+# Requirements
+
+Java 25 or newer (built and tested with JDK 25 LTS). The build uses the
+committed Gradle wrapper, so no Gradle installation is needed — only a JDK.
+
+# How to build:
+
+```
+./gradlew build
+```
+
+This runs the test suite and produces `build/libs/PairingTimer.jar`. Use
+`./gradlew test` to run the test gate alone, or `./gradlew jar` to produce
+the plain jar without running tests.
+
 # How to start the app without params:
 
 ```
-java -jar ppptimer-1.0-SNAPSHOT.jar
+java -jar build/libs/PairingTimer.jar
 ```
 
 # How to start the app with params:
 
 ```
-java -jar ppptimer-1.0-SNAPSHOT.jar 600 300 4 5
+java -jar build/libs/PairingTimer.jar 600 300 4 5
 ```
 
 1st arg: Pairing session duration in seconds (10 Minutes)
@@ -26,3 +41,18 @@ java -jar ppptimer-1.0-SNAPSHOT.jar 600 300 4 5
 3rd arg: How many pairing sessions before pause? (after 40 minutes)
 
 4th arg: How many pairing sessions at all? (5)
+
+# Platform packaging (jpackage)
+
+Native app images are built with the JDK's built-in `jpackage` tool. Both
+tasks are only registered on their respective host OS and bundle a trimmed
+JRE, so the packaged app runs on target machines without a separate JRE
+installation:
+
+- **macOS**: `./gradlew packageMacApp` → `current/PairingTimer/PairingTimer.app`
+- **Windows**: `./gradlew packageWindowsApp` → `current/PairingTimer/PairingTimer.exe`
+
+Note: the Windows artifact is a **portable app-image folder** (exe + bundled
+runtime), not a single exe and not an installer — no WiX or installer
+tooling is required on the build machine. (This replaces the previous,
+broken launch4j single-exe build.)
