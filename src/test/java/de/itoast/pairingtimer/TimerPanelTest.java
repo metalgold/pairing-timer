@@ -1,7 +1,7 @@
 package de.itoast.pairingtimer;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.awt.*;
 import java.awt.font.FontRenderContext;
@@ -16,7 +16,7 @@ import java.awt.image.renderable.RenderableImage;
 import java.text.AttributedCharacterIterator;
 import java.util.Map;
 
-import static junit.framework.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -25,7 +25,7 @@ public class TimerPanelTest extends Graphics2D {
     private TimerConfiguration timerConfiguration;
     private TimerPanel timerPanel;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         timerConfiguration = mock(TimerConfiguration.class);
         timerPanel = new TimerPanel(timerConfiguration);
