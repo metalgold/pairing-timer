@@ -10,6 +10,8 @@ import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.BufferedImageOp;
 import java.awt.image.ImageObserver;
@@ -23,6 +25,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
  * T020: the bundled Swiss sprite ships with the jar and renders in every
@@ -30,6 +35,10 @@ import static org.mockito.Mockito.mock;
  * unavailable so the catalog resolves Classic instead (FR-005, FR-006,
  * FR-010, FR-011, SC-002, C6). Follows the fake-Graphics2D pattern of
  * {@code TimerPanelTest}; headless-safe (Constitution IV).
+ *
+ * <p>003 T005 extends the recorded sequence with the single live hand
+ * (data-model DM1: exactly one shadow-fill + one hand-fill per frame, CS1)
+ * and pins the read-only timer contract (CS2).</p>
  */
 public class SwissThemeTest extends Graphics2D {
     private StringBuilder paintingResult = new StringBuilder("");
@@ -53,44 +62,135 @@ public class SwissThemeTest extends Graphics2D {
                 new Rectangle(0, 0, 400, 400),
                 new Rectangle(0, 0, 800, 400),
                 new Rectangle(0, 0, 400, 800)};
+        // The squares these bounds produce (002 T019 geometry: min side minus
+        // the 10px margin, centered); the sprite lines pin them.
+        Rectangle[] squareSet = {
+                new Rectangle(10, 5, 390, 390),
+                new Rectangle(210, 5, 390, 390),
+                new Rectangle(5, 210, 390, 390)};
 
-        for (Rectangle bounds : boundsSet) {
+        AngleTimer idle = timer(0.0);
+        AngleTimer counting = timer(270.0);
+
+        StringBuilder expected = new StringBuilder();
+        for (int i = 0; i < boundsSet.length; i++) {
             // idle: angle 0, no readout
-            swiss.draw(this, timer(0.0), bounds, "");
+            swiss.draw(this, idle, boundsSet[i], "");
             // pairing countdown at 3/4: green, 270 deg sweep, readout present
-            swiss.draw(this, timer(270.0), bounds, "30s");
+            swiss.draw(this, counting, boundsSet[i], "30s");
+
+            // Each draw: background fill, scaled sprite, the single DM1 hand
+            // (shadow fill + hand fill + ridge), ring guide track, timer
+            // color, live arc, then the engraved readout (two text passes).
+            // Geometry is normalized (radius rounded, hand coordinates
+            // derived from the square per DM1, text without coordinates) so
+            // the expectation is platform-font independent.
+            appendFrame(expected, boundsSet[i], squareSet[i], 0.0, "");
+            appendFrame(expected, boundsSet[i], squareSet[i], 270.0, "30s");
         }
+        assertEquals(expected.toString(), paintingResult.toString());
 
-        // Each draw: background fill, scaled sprite, ring guide track, timer
-        // color, live arc, then the engraved readout (two text passes).
-        // Geometry is normalized (radius rounded, text without coordinates)
-        // so the expectation is platform-font independent.
-        String oneDrawIdle = "color:64,64,64,255\n" +      // darkGray background (D6 layer 1)
-                "fillRect:%s\n" +                          // full bounds
-                "sprite:%s\n" +                            // scale-to-fit into the square (R7)
-                "color:0,0,0,70\n" +                       // ring guide track
-                "draw:ellipse:138\n" +                     // 0.3535 * 390, on the bezel (T019)
-                "color:0,221,132,255\n" +                  // timer warning color (C3)
-                "draw:arc:138,start=90.0,extent=-0.0\n";   // Classic angle semantics (C3)
-        String oneDrawCounting = "color:64,64,64,255\n" +
-                "fillRect:%s\n" +
-                "sprite:%s\n" +
-                "color:0,0,0,70\n" +
-                "draw:ellipse:138\n" +
-                "color:0,221,132,255\n" +
-                "draw:arc:138,start=90.0,extent=-270.0\n" +
-                "color:255,255,255,150\n" +                // engraved light offset pass
-                "text:30s\n" +                             // readout in the clear lower dial (FR-006)
-                "color:34,35,40,255\n" +
-                "text:30s\n";
+        // CS2 (read-only): each timer served three frames reading getAngle
+        // twice (hand + live arc) and the warning color once.
+        // verifyNoMoreInteractions fails on ANY other interaction — so
+        // start/cancel/resume (and anything else) were never touched: the
+        // theme never mutates the timer (002 D1 purity).
+        verify(idle, times(6)).getAngle();
+        verify(idle, times(3)).determineColorAccordingToRemainingTime(any(Graphics2D.class));
+        verifyNoMoreInteractions(idle);
+        verify(counting, times(6)).getAngle();
+        verify(counting, times(3)).determineColorAccordingToRemainingTime(any(Graphics2D.class));
+        verifyNoMoreInteractions(counting);
+    }
 
-        String expected = String.format(oneDrawIdle, "0,0,400,400", "10,5,400,395") +
-                String.format(oneDrawCounting, "0,0,400,400", "10,5,400,395") +
-                String.format(oneDrawIdle, "0,0,800,400", "210,5,600,395") +   // wide: centered
-                String.format(oneDrawCounting, "0,0,800,400", "210,5,600,395") +
-                String.format(oneDrawIdle, "0,0,400,800", "5,210,395,600") +    // tall: centered
-                String.format(oneDrawCounting, "0,0,400,800", "5,210,395,600");
-        assertEquals(expected, paintingResult.toString());
+    /**
+     * One frame's expected draw sequence. Coordinates are computed from the
+     * square geometry per 003 data-model DM1; radii are rounded and text is
+     * logged without coordinates so the expectation stays platform-font
+     * independent (002 T020 pattern).
+     */
+    private static void appendFrame(StringBuilder expected, Rectangle bounds, Rectangle square,
+                                    double angle, String readout) {
+        double r = square.width * 0.3535;   // ring radius on the bezel (002 T019)
+        expected.append("color:64,64,64,255\n")                       // darkGray background (D6 layer 1)
+                .append("fillRect:").append(bounds.x).append(",").append(bounds.y)
+                .append(",").append(bounds.width).append(",").append(bounds.height).append("\n")
+                .append("sprite:").append(square.x).append(",").append(square.y)
+                .append(",").append(square.x + square.width).append(",")
+                .append(square.y + square.height).append("\n");
+        appendHand(expected, angle, square);                          // 003 DM1: exactly one hand per frame (CS1)
+        expected.append("color:0,0,0,70\n")                           // ring guide track
+                .append("draw:ellipse:").append(Math.round(r)).append("\n")
+                .append("color:0,221,132,255\n")                      // timer warning color (C3)
+                .append("draw:arc:").append(Math.round(r))
+                .append(",start=90.0,extent=").append(-angle).append("\n");
+        if (!readout.isEmpty()) {
+            expected.append("color:255,255,255,150\n")                // engraved light offset pass
+                    .append("text:").append(readout).append("\n")     // readout in the clear lower dial (FR-006)
+                    .append("color:34,35,40,255\n")
+                    .append("text:").append(readout).append("\n");
+        }
+    }
+
+    /**
+     * The DM1 hand events for one frame — shadow fill, hand fill, ridge
+     * draw — with the kite vertices computed from the square geometry
+     * exactly per data-model DM1 (tapered dauphine, Java2D degrees =
+     * angle - 90, light from upper-left). Exactly one shadow-fill and one
+     * hand-fill per frame (FR-001, CS1).
+     */
+    private static void appendHand(StringBuilder expected, double angle, Rectangle square) {
+        double side = square.width;
+        double cx = square.getCenterX();
+        double cy = square.getCenterY();
+        double theta = Math.toRadians(angle - 90);   // DM1: rest at 12 o'clock, clockwise sweep
+        double ux = Math.cos(theta);
+        double uy = Math.sin(theta);
+        double vx = -uy;                             // width-wise unit vector
+        double vy = ux;
+        double tipR = side * 0.28;                   // inside the printed minute track (DM1)
+        double shoulderR = tipR * 0.28;
+        double heelR = side * 0.0156;
+        double halfW = side * 0.0145;
+        double heelHalfW = halfW * 0.55;
+        double off = side * 0.007;                   // shadow offset (light from upper-left)
+
+        double[] px = {cx + ux * tipR,
+                cx + ux * shoulderR + vx * halfW,
+                cx - ux * heelR + vx * heelHalfW,
+                cx - ux * heelR - vx * heelHalfW,
+                cx + ux * shoulderR - vx * halfW};
+        double[] py = {cy + uy * tipR,
+                cy + uy * shoulderR + vy * halfW,
+                cy - uy * heelR + vy * heelHalfW,
+                cy - uy * heelR - vy * heelHalfW,
+                cy + uy * shoulderR - vy * halfW};
+        double minX = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE;
+        double maxY = -Double.MAX_VALUE;
+        for (int i = 0; i < px.length; i++) {
+            minX = Math.min(minX, px[i]);
+            maxX = Math.max(maxX, px[i]);
+            minY = Math.min(minY, py[i]);
+            maxY = Math.max(maxY, py[i]);
+        }
+        double w = maxX - minX;
+        double h = maxY - minY;
+
+        expected.append("color:0,0,0,70\n")                          // offset shadow
+                .append("fill:").append(Math.round(minX + off)).append(",")
+                .append(Math.round(minY + off)).append(",")
+                .append(Math.round(w)).append("x").append(Math.round(h)).append("\n")
+                .append("color:24,42,100,255\n")                     // the hand: constant blued steel (DM1)
+                .append("fill:").append(Math.round(minX)).append(",")
+                .append(Math.round(minY)).append(",")
+                .append(Math.round(w)).append("x").append(Math.round(h)).append("\n")
+                .append("color:255,255,255,200\n")                   // lighter facet edge (ridge highlight)
+                .append("draw:line:").append(Math.round(cx + ux * tipR * 0.92)).append(",")
+                .append(Math.round(cy + uy * tipR * 0.92)).append(",")
+                .append(Math.round(cx - ux * side * 0.01)).append(",")
+                .append(Math.round(cy - uy * side * 0.01)).append("\n");
     }
 
     @Test
@@ -162,6 +262,13 @@ public class SwissThemeTest extends Graphics2D {
                     .append(",extent=").append(a.getAngleExtent()).append("\n");
         } else if (s instanceof Ellipse2D) {
             paintingResult.append("draw:ellipse:").append(Math.round(((Ellipse2D) s).getWidth() / 2)).append("\n");
+        } else if (s instanceof Line2D) {
+            // 003 DM1: the hand's ridge highlight along its axis
+            Line2D l = (Line2D) s;
+            paintingResult.append("draw:line:").append(Math.round(l.getX1())).append(",")
+                    .append(Math.round(l.getY1())).append(",")
+                    .append(Math.round(l.getX2())).append(",")
+                    .append(Math.round(l.getY2())).append("\n");
         }
     }
 
@@ -258,6 +365,15 @@ public class SwissThemeTest extends Graphics2D {
             this.paintingResult.append("End angle: ");
             this.paintingResult.append(a.getAngleExtent());
             this.paintingResult.append("\n");
+        } else {
+            // 003 DM1/CS1: the hand and its offset shadow are the only
+            // filled shapes — log their bounds so the sequence proves
+            // exactly one shadow-fill + one hand-fill per frame.
+            Rectangle2D b = s.getBounds2D();
+            this.paintingResult.append("fill:").append(Math.round(b.getX())).append(",")
+                    .append(Math.round(b.getY())).append(",")
+                    .append(Math.round(b.getWidth())).append("x")
+                    .append(Math.round(b.getHeight())).append("\n");
         }
     }
 

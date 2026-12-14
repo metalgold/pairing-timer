@@ -4,22 +4,29 @@ import de.itoast.pairingtimer.AngleTimer;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * Photo-realistic Swiss wristwatch presentation (data-model D6, research
- * R3/R7; FR-005/FR-006).
+ * Photo-realistic Swiss wristwatch presentation (002 data-model D6, research
+ * R3/R7; 003 data-model DM1, contracts CS1–CS3; FR-005/FR-006).
  *
- * <p>Layered rendering per D6:</p>
+ * <p>Layered rendering per D6/DM1:</p>
  * <ol>
  *   <li><b>Background</b> — dark panel background, consistent with the app;</li>
  *   <li><b>Watch sprite</b> — bundled case + dial master PNG
  *       ({@value #SPRITE_RESOURCE}), centered square scale-to-fit with
- *       bicubic interpolation (R7);</li>
+ *       bicubic interpolation (R7); hands-free since 003 (DM2);</li>
+ *   <li><b>Live hand</b> — the single timer-driven hand (003 DM1), drawn
+ *       read-only from {@link AngleTimer#getAngle()} between sprite and
+ *       ring: exactly one call site, so exactly one hand per frame
+ *       (FR-001, CS1);</li>
  *   <li><b>Progress overlay</b> — countdown ring driven read-only by
  *       {@link AngleTimer#getAngle()}, colored via
  *       {@link AngleTimer#determineColorAccordingToRemainingTime(Graphics2D)}
@@ -91,10 +98,14 @@ public class SwissTheme implements Theme {
                 g.drawImage(sprite, square.x, square.y, square.width, square.height, null);
             }
 
-            // Layer 3: countdown progress overlay (read-only AngleTimer)
+            // Layer 3: the single live hand (003 DM1) — exactly one call
+            // site here, so exactly one hand per frame (FR-001, CS1)
+            drawHand(g, timer, square);
+
+            // Layer 4: countdown progress overlay (read-only AngleTimer)
             drawProgress(g, timer, square);
 
-            // Layer 4: remaining-time readout
+            // Layer 5: remaining-time readout
             drawRemainingTime(g, remainingTime, square);
         } finally {
             g.dispose();
@@ -119,6 +130,81 @@ public class SwissTheme implements Theme {
             y = (bounds.height - side) / 2 + 5;
         }
         return new Rectangle(x + bounds.x, y + bounds.y, side, side);
+    }
+
+    /**
+     * The single live hand (003-swiss-single-hand, data-model DM1, contracts
+     * CS1–CS3): one tapered dauphine-style kite plus its offset shadow and
+     * ridge highlight, drawn between the sprite and the bezel ring —
+     * {@link #draw} holds the exactly-one call site, so exactly one hand is
+     * rendered per frame in every state (FR-001, CS1).
+     *
+     * <p>Angle mapping per DM1: Java2D degrees = {@code timer.getAngle() −
+     * 90}, read-only (CS2 — the theme never mutates the timer), so angle 0
+     * rests the hand at 12 o'clock and the countdown sweeps it clockwise
+     * exactly one revolution per session; the session reset (360→0) is
+     * periodic in cos/sin and shows no jump (CS3). Warning color never
+     * touches the hand — that semantics stays on ring and readout (DM1).</p>
+     *
+     * <p>All geometry is a ratio of {@code square.width}, so the hand stays
+     * centered, scaled and aligned at every window aspect (FR-005, CS6).
+     * The style mirrors the master sprite's own dauphine hands
+     * ({@code tools/sprite/GenerateSwissSpriteMaster.java}): dark blued
+     * steel (24,42,100) with the sprite's white ridge highlight as the
+     * lighter facet edge, and a (0,0,0,70) shadow offset to the lower-right
+     * (light from upper-left, matching the sprite). Vertices are computed
+     * directly in world coordinates (no Graphics2D transform), which keeps
+     * the draw sequence a deterministic function of the square geometry.</p>
+     */
+    private void drawHand(Graphics2D g, AngleTimer timer, Rectangle square) {
+        double side = square.width;
+        double cx = square.getCenterX();
+        double cy = square.getCenterY();
+
+        // DM1: Java2D degrees = angle - 90 → angle 0 rests at 12 o'clock,
+        // growing angle sweeps clockwise; u points from the pivot to the tip.
+        double theta = Math.toRadians(timer.getAngle() - 90);
+        double ux = Math.cos(theta);
+        double uy = Math.sin(theta);
+        double vx = -uy;  // width-wise unit vector (perpendicular to u)
+        double vy = ux;
+
+        // Kite ratios of the master sprite's dauphine handShape (tip,
+        // shoulders at 28% of the length, heel just inside the 17px center
+        // cap), scaled by the square side. Tip 0.28 stays inside the printed
+        // minute track (302/1024 ≈ 0.295, DM1/FR-005).
+        double tipR = side * 0.28;
+        double shoulderR = tipR * 0.28;
+        double heelR = side * 0.0156;    // 16/1024 of the sprite
+        double halfW = side * 0.0145;    // ≈ 30/1024 full width at the shoulders
+        double heelHalfW = halfW * 0.55;
+
+        Path2D hand = new Path2D.Double();
+        hand.moveTo(cx + ux * tipR, cy + uy * tipR);                                            // tip
+        hand.lineTo(cx + ux * shoulderR + vx * halfW, cy + uy * shoulderR + vy * halfW);        // shoulder +v
+        hand.lineTo(cx - ux * heelR + vx * heelHalfW, cy - uy * heelR + vy * heelHalfW);        // heel +v
+        hand.lineTo(cx - ux * heelR - vx * heelHalfW, cy - uy * heelR - vy * heelHalfW);        // heel -v
+        hand.lineTo(cx + ux * shoulderR - vx * halfW, cy + uy * shoulderR - vy * halfW);        // shoulder -v
+        hand.closePath();
+
+        // Offset shadow first (light from upper-left → cast to the lower-right).
+        double off = side * 0.007;
+        Shape shadow = hand.createTransformedShape(AffineTransform.getTranslateInstance(off, off));
+        g.setColor(new Color(0, 0, 0, 70));
+        g.fill(shadow);
+
+        // The hand itself: constant dark blued steel (DM1 — no warning color).
+        g.setColor(new Color(24, 42, 100));
+        g.fill(hand);
+
+        // Lighter facet edge: the sprite's own white ridge highlight along
+        // the axis (a draw event — the frame still carries exactly one
+        // shadow fill and one hand fill, CS1).
+        g.setStroke(new BasicStroke((float) Math.max(1.0, side * 0.0035),
+                BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(255, 255, 255, 200));
+        g.draw(new Line2D.Double(cx + ux * tipR * 0.92, cy + uy * tipR * 0.92,
+                cx - ux * side * 0.01, cy - uy * side * 0.01));
     }
 
     /**
