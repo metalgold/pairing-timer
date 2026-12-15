@@ -128,6 +128,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # gh needs a git checkout to resolve the repo context and to verify
+      # the tag locally (--verify-tag); without it `gh release create`
+      # fails with "failed to run git: fatal: not a git repository".
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
       - name: Validate tag convention
         run: |
           set -euo pipefail
