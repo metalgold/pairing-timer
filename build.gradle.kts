@@ -117,3 +117,10 @@ if (OperatingSystem.current().isWindows) {
         "Builds the Windows portable app-image (current/PairingTimer/PairingTimer.exe) with a bundled runtime via jpackage; Windows hosts only (contracts C5)",
     )
 }
+
+if (OperatingSystem.current().isLinux) {
+    registerJpackageAppImage(
+        "packageLinuxApp",
+        "Builds the Linux app-image (current/PairingTimer/bin/PairingTimer) with a bundled runtime via jpackage; Linux hosts only (contracts G7)",
+    )
+}

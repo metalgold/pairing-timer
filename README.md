@@ -44,15 +44,23 @@ java -jar build/libs/PairingTimer.jar 600 300 4 5
 
 # Platform packaging (jpackage)
 
-Native app images are built with the JDK's built-in `jpackage` tool. Both
+Native app images are built with the JDK's built-in `jpackage` tool. All
 tasks are only registered on their respective host OS and bundle a trimmed
 JRE, so the packaged app runs on target machines without a separate JRE
 installation:
 
 - **macOS**: `./gradlew packageMacApp` → `current/PairingTimer/PairingTimer.app`
 - **Windows**: `./gradlew packageWindowsApp` → `current/PairingTimer/PairingTimer.exe`
+- **Linux**: `./gradlew packageLinuxApp` → `current/PairingTimer/bin/PairingTimer`
+  (launcher; app jar under `lib/app/`, bundled runtime under `lib/runtime/`)
 
-Note: the Windows artifact is a **portable app-image folder** (exe + bundled
-runtime), not a single exe and not an installer — no WiX or installer
-tooling is required on the build machine. (This replaces the previous,
-broken launch4j single-exe build.)
+CI (`.github/workflows/ci.yml`) builds, tests, and packages all three
+platforms on every push to `master` and pull request, and attaches the
+resulting distributions to the run as the artifacts
+`pairing-timer-macos`, `pairing-timer-windows`, and `pairing-timer-linux`.
+
+Note: the Windows and Linux artifacts are **portable app-image folders**
+(exe / `bin/` launcher + bundled runtime), not a single file and not an
+installer — no WiX, dpkg/rpm, or other installer tooling is required on
+the build machine. (This replaces the previous, broken launch4j
+single-exe build.)

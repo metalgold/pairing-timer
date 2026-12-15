@@ -61,16 +61,17 @@ keeps that promise testable without mandating test-first ceremony.
 The app MUST start with zero arguments using sensible defaults and MUST
 accept the documented positional arguments (pairing seconds, pause
 seconds, sessions before pause, total sessions). Builds MUST keep working
-for all three distributions: plain jar (any OS), macOS app bundle
-(`packageMacApp`, registered on mac hosts), and Windows portable
-app-image (`packageWindowsApp`, registered on windows hosts). Native
+for all four distributions: plain jar (any OS), macOS app bundle
+(`packageMacApp`, registered on mac hosts), Windows portable
+app-image (`packageWindowsApp`, registered on windows hosts), and Linux
+app-image (`packageLinuxApp`, registered on linux hosts). Native
 bundles are produced with JDK-built-in `jpackage` and carry a bundled
 runtime, so end users need no JRE installation.
 
 Rationale: the README documents both launch modes; OS-conditional Gradle
 tasks (replacing the former Maven profiles) produce native bundles per
-OS with a JDK-maintained tool; a change that breaks either platform's
-packaging is a regression.
+OS with a JDK-maintained tool; a change that breaks any platform's
+packaging is a regression (amended 2026-12-15, v3.0.0: Linux added).
 
 ## Technology Stack & Constraints
 
@@ -84,10 +85,11 @@ packaging is a regression.
   5.25.0 (`mockito-core`; test scope only).
 - Packaging: the `jar` task for the plain jar
   (`build/libs/PairingTimer.jar`); OS-conditional `packageMacApp`
-  (macOS) and `packageWindowsApp` (Windows) tasks drive JDK-built-in
-  `jpackage --type app-image`, producing native bundles into
-  `current/PairingTimer/` with a bundled runtime. No WiX or installer
-  tooling required.
+  (macOS), `packageWindowsApp` (Windows), and `packageLinuxApp`
+  (Linux) tasks drive JDK-built-in `jpackage --type app-image`,
+  producing native bundles into `current/PairingTimer/` with a bundled
+  runtime (Linux layout: `bin/PairingTimer` launcher + `lib/app/` +
+  `lib/runtime/`). No WiX or installer tooling required.
 - License: GNU GPL v2 (see `LICENSE.md`); all contributed code MUST be
   compatible with GPL v2.
 - IDE artifacts (`.idea`, `*.iml`), Gradle state (`.gradle/`), and build
@@ -127,9 +129,35 @@ default, the constitution wins unless amended here first.
   `build.gradle.kts`, is the authoritative source for stack, workflow,
   and launch behavior.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-14
+**Version**: 3.0.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-15
 
 ## Amendment Record
+
+### v3.0.0 (2026-12-15) — MAJOR: Linux app-image added to the supported distributions
+
+**Rationale** (feature `005-multiplatform-builds`, FR-006): the CI
+pipeline builds, tests, packages, and publishes native distributions for
+macOS, Windows, and Linux
+(`specs/005-multiplatform-builds/contracts/`). Adding Linux to the
+supported distributions changes the platform guarantee, which Governance
+classifies as MAJOR. Changes:
+
+- Principle V: supported distributions extended from three to four —
+  Linux app-image (`packageLinuxApp`, registered on linux hosts) added;
+  the regression rule now covers any platform's packaging.
+- Technology Stack (Packaging): `packageLinuxApp` added alongside
+  `packageMacApp`/`packageWindowsApp`; the Linux jpackage app-image
+  layout is `current/PairingTimer/bin/PairingTimer` + `lib/app/` +
+  `lib/runtime/` (bundled runtime, no installer tooling).
+- CI: `.github/workflows/ci.yml` runs three parallel jobs (macOS,
+  Windows, Linux), each building, testing, packaging, and uploading
+  exactly one artifact (`pairing-timer-macos` / `pairing-timer-windows`
+  / `pairing-timer-linux`) on success; triggers, concurrency
+  cancellation, and 15-minute job timeout unchanged; zero secrets.
+
+**Migration note**: none required — purely additive. The macOS,
+Windows, and plain-jar distributions keep their existing behavior; no
+existing task, output path, or workflow trigger changes.
 
 ### v2.0.0 (2026-12-14) — MAJOR: Java 25 LTS baseline, Maven → Gradle, jpackage
 

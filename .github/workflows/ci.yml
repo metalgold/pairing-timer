@@ -1,5 +1,11 @@
 name: CI
 
+# Three-platform test/build/package pipeline (feature 005-multiplatform-builds,
+# contracts/ci-workflow.md C1-C7): macOS, Windows, and Linux jobs run in
+# parallel; each builds with the full test suite, packages its native
+# distribution, and uploads exactly one artifact on success. Zero secret
+# references: fork PRs work with the default GITHUB_TOKEN.
+
 on:
   push:
     branches: [master] # deviation from contract C2 ([main]); repo default branch is master per user decision
@@ -21,6 +27,15 @@ jobs:
           java-version: '25'
           cache: gradle
       - run: ./gradlew build
+      - name: Package macOS app bundle
+        run: |
+          ./gradlew packageMacApp
+          test -d current/PairingTimer/PairingTimer.app
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: pairing-timer-macos
+          path: current/PairingTimer
 
   windows:
     runs-on: windows-latest
@@ -33,4 +48,34 @@ jobs:
           java-version: '25'
           cache: gradle
       - run: ./gradlew build
+      - name: Package Windows app-image
+        run: |
+          ./gradlew packageWindowsApp
+          test -f current/PairingTimer/PairingTimer.exe
         shell: bash
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: pairing-timer-windows
+          path: current/PairingTimer
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - run: ./gradlew build
+      - name: Package Linux app-image
+        run: |
+          ./gradlew packageLinuxApp
+          test -x current/PairingTimer/bin/PairingTimer
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: pairing-timer-linux
+          path: current/PairingTimer
