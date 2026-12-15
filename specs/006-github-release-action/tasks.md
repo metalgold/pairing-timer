@@ -89,6 +89,8 @@ spot-check).
 
 **Checkpoint**: Workflow implements the full publish flow; US1 independently verifiable on GitHub via a throwaway tag (clean up per quickstart.md § Cleanup).
 
+**E2E finding (fixed in 376a604)**: the first happy-path run (49493663980) passed all build jobs and the "exactly 3 archives" check but failed at publish: `gh release create --verify-tag` requires a git checkout in the release job ("failed to run git: fatal: not a git repository"). Fix: `actions/checkout@v7` at the release tag added to the `release` job. Retry run 49494033452 (dispatch, tag `v0.0.1-test`) succeeded end-to-end: release with exactly three assets `PairingTimer-0.0.1-test-{macos.zip,windows.zip,linux.tar.gz}` + generated notes; Linux asset spot-check confirms self-contained app-image (bin/PairingTimer + lib/runtime).
+
 ---
 
 ## Phase 4: User Story 2 — Only Verified Builds Become Releases (Priority: P2)
@@ -104,7 +106,7 @@ failure path).
 ### Implementation for User Story 2
 
 - [X] T006 [US2] Enforce and review the fail-closed gate in `.github/workflows/release.yml` per contracts/release-workflow.md C2/invariant 2: confirm the `release` job carries `needs:` on all three build jobs with no `if: always()`/`if: success() || ...` escape, no `continue-on-error` on any build step, and that a failing Gradle task or missing packaging output fails its job loudly (FR-004)
-- [ ] T007 [US2] Negative-path E2E verification per quickstart.md failure path: on a scratch branch introduce a failing test, tag it, push; confirm build job(s) fail, release job is skipped, and no release exists for the tag; delete the test tag and branch afterwards. **Status: PENDING** — requires pushing the workflow to GitHub and a real tag push (external side effects); run after the branch is merged/pushed, per quickstart.md § Failure path
+- [X] T007 [US2] Negative-path E2E verification per quickstart.md failure path: on a scratch branch introduce a failing test, tag it, push; confirm build job(s) fail, release job is skipped, and no release exists for the tag; delete the test tag and branch afterwards. **DONE** — run 49493764972 (tag `v0.0.1-test-fail`, scratch branch `scratch/release-fail-verify`): all three build jobs failed at "Build and test" (intentional failing test), release job SKIPPED (0s), `gh release view v0.0.1-test-fail` → not found. Cleanup done: test tag and scratch branch deleted
 
 **Checkpoint**: US2 verified — nothing unverified can ever reach the Releases page.
 
@@ -124,7 +126,7 @@ two different tags pushed in succession each yield exactly one release
 ### Implementation for User Story 3
 
 - [X] T008 [US3] Enforce and review duplicate/concurrency safety in `.github/workflows/release.yml` per contracts/release-workflow.md C1.1/C5: confirm the release job validates the tag against the `^v` constraint of data-model.md Version Tag.name before any publishing step (C1.1 — guards the dispatch path; tag via `env:` per C7), the publish command has no `--clobber`/delete/edit of existing releases (native `already_exists` failure IS the conflict report, research.md R5), and the `concurrency` block from T002 scopes per-ref (`release-${{ github.ref }}`) so different tags publish independently
-- [ ] T009 [US3] Conflict-path E2E verification per quickstart.md: (a) re-dispatch for an already-released tag → run fails with `already_exists`, release unchanged; (b) dispatch with an invalid tag (`nope`, no leading `v`) → fast validation failure, nothing published; (c) two different valid tags → each gets exactly one release; clean up all test releases/tags afterwards. **Status: PENDING** — requires the happy-path release (Phase 3 E2E) and remote dispatch; run after the branch is merged/pushed, per quickstart.md § Conflict path
+- [X] T009 [US3] Conflict-path E2E verification per quickstart.md: (a) re-dispatch for an already-released tag → run fails with `already_exists`, release unchanged; (b) dispatch with an invalid tag (`nope`, no leading `v`) → fast validation failure, nothing published; (c) two different valid tags → each gets exactly one release; clean up all test releases/tags afterwards. **DONE** — (a) run 49494423958: failed with "a release with the same tag name already exists: v0.0.1-test", existing release untouched; (b) run 49493790225: all build jobs failed at checkout (tag `nope` nonexistent), release job skipped, `gh release view nope` → not found; (c) tags `v0.0.1-test` (run 49494033452) and `v0.0.2-test` (run 49494431911) each produced exactly one release with three assets. Cleanup done: both test releases + all test tags + scratch branch deleted
 
 **Checkpoint**: All three stories independently functional and verified.
 
@@ -133,7 +135,7 @@ two different tags pushed in succession each yield exactly one release
 ## Phase 6: Polish & Cross-Cutting Concerns
 
 - [X] T010 [P] Update `README.md`: document the release process — push a `v*` tag (or manual dispatch) to publish a GitHub Release with the three platform archives `PairingTimer-<version>-{macos,windows,linux}`, and the duplicate-tag behavior
-- [X] T011 [P] Final contract review against the complete diff: re-walk contracts/release-workflow.md C1–C7 and all six invariants (especially invariant 1: `git diff` shows no change to `.github/workflows/ci.yml` or `build.gradle.kts`; invariant 3: zero `secrets.*`), and confirm quickstart.md cleanup left no test tags/releases on the repository. **Status: contract review DONE** (C1–C7 + all six invariants verified; `ci.yml`/`build.gradle.kts` diff = 0 files); cleanup clause trivially satisfied — no test tags/releases have been created (T007/T009 not yet run; their cleanup is part of those tasks)
+- [X] T011 [P] Final contract review against the complete diff: re-walk contracts/release-workflow.md C1–C7 and all six invariants (especially invariant 1: `git diff` shows no change to `.github/workflows/ci.yml` or `build.gradle.kts`; invariant 3: zero `secrets.*`), and confirm quickstart.md cleanup left no test tags/releases on the repository. **Status: contract review DONE** (C1–C7 + all six invariants verified; `ci.yml`/`build.gradle.kts` diff = 0 files); cleanup clause satisfied — all E2E test tags/releases and the scratch branch were deleted after T007/T009 verification (verified: `gh release list` empty, no local/remote test tags, no scratch branch)
 
 ---
 
