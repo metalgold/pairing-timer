@@ -80,8 +80,18 @@ abstract class JpackageAppImage : DefaultTask() {
 
         // Fresh output on every run (jpackage refuses to overwrite an
         // existing app image).
-        val destDir = project.layout.projectDirectory.dir("current").asFile
-        destDir.resolve("PairingTimer").deleteRecursively()
+        //
+        // jpackage places the image in a subdirectory of --dest named
+        // after the app: Windows/Linux nest it (<dest>/PairingTimer/...),
+        // but on macOS that subdirectory IS the bundle itself
+        // (<dest>/PairingTimer.app — see AppImageBundler.createRoot).
+        // macOS therefore packages into current/PairingTimer, so all
+        // three platforms keep the uniform layout the contracts bind
+        // (current/PairingTimer/PairingTimer.app, .exe, bin/PairingTimer).
+        val isMacOs = OperatingSystem.current().isMacOsX
+        val currentDir = project.layout.projectDirectory.dir("current").asFile
+        val destDir = if (isMacOs) currentDir.resolve("PairingTimer") else currentDir
+        destDir.resolve(if (isMacOs) "PairingTimer.app" else "PairingTimer").deleteRecursively()
 
         execOperations.exec {
             executable = jpackageBin.absolutePath
