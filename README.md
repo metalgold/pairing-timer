@@ -64,3 +64,23 @@ Note: the Windows and Linux artifacts are **portable app-image folders**
 installer — no WiX, dpkg/rpm, or other installer tooling is required on
 the build machine. (This replaces the previous, broken launch4j
 single-exe build.)
+
+# Releases
+
+GitHub Releases are published automatically by `.github/workflows/release.yml`:
+
+- **Trigger**: push a version tag matching `v*` (e.g. `git tag v1.0.0 &&
+  git push origin v1.0.0`), or start the workflow manually for an existing
+  tag (Actions → Release → Run workflow).
+- **Gate**: the tagged commit must pass the full build and test suite on all
+  three platforms; if any platform fails, no release is created.
+- **Result**: one release per tag with exactly three downloadable,
+  self-contained archives — `PairingTimer-<version>-macos.zip`,
+  `PairingTimer-<version>-windows.zip`, and
+  `PairingTimer-<version>-linux.tar.gz` — plus auto-generated release notes.
+  No additional software installation is needed to run them.
+- **Duplicates**: re-running the workflow for a tag that already has a
+  release fails with an `already_exists` error; the existing release is never
+  modified or duplicated.
+- Publishing uses only GitHub's built-in mechanism and the default workflow
+  token — no manually provisioned secrets are required.

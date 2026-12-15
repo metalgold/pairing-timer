@@ -1,0 +1,162 @@
+name: Release
+
+# Automated release publishing (feature 006-github-release-action,
+# contracts/release-workflow.md C1-C7): a v* tag push (or a manual dispatch
+# for an existing tag) builds and tests all three platforms from the tagged
+# commit, archives each platform's self-contained app-image as a single file,
+# and publishes one GitHub Release with exactly three attachments via the
+# built-in mechanism (gh CLI + default workflow token). Zero secret
+# references: no secrets.* anywhere (C4). ci.yml and build.gradle.kts are
+# intentionally untouched (FR-011); the build steps below mirror ci.yml by
+# design (research.md R2).
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing version tag to release (must match v*)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+# The release tag, unified across both trigger paths (C1). Untrusted input:
+# consumed only via env: mappings, never inline-interpolated (C7).
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Build and test (full suite is the release gate)
+        run: ./gradlew build --no-daemon --stacktrace
+      - name: Package and archive macOS app bundle
+        run: |
+          set -euo pipefail
+          ./gradlew packageMacApp
+          test -d current/PairingTimer/PairingTimer.app
+          mkdir -p dist
+          VERSION="${RELEASE_TAG#v}"
+          ditto -c -k --sequesterRsrc --keepParent current/PairingTimer "dist/PairingTimer-${VERSION}-macos.zip"
+          test -s "dist/PairingTimer-${VERSION}-macos.zip"
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: pairing-timer-release-macos
+          path: dist
+
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Build and test (full suite is the release gate)
+        run: ./gradlew build --no-daemon --stacktrace
+      - name: Package and archive Windows app-image
+        run: |
+          set -euo pipefail
+          ./gradlew packageWindowsApp
+          test -f current/PairingTimer/PairingTimer.exe
+          mkdir -p dist
+          VERSION="${RELEASE_TAG#v}"
+          7z a "dist/PairingTimer-${VERSION}-windows.zip" current/PairingTimer
+          test -s "dist/PairingTimer-${VERSION}-windows.zip"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: pairing-timer-release-windows
+          path: dist
+
+  build-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Build and test (full suite is the release gate)
+        run: ./gradlew build --no-daemon --stacktrace
+      - name: Package and archive Linux app-image
+        run: |
+          set -euo pipefail
+          ./gradlew packageLinuxApp
+          test -x current/PairingTimer/bin/PairingTimer
+          mkdir -p dist
+          VERSION="${RELEASE_TAG#v}"
+          tar -czf "dist/PairingTimer-${VERSION}-linux.tar.gz" -C current PairingTimer
+          test -s "dist/PairingTimer-${VERSION}-linux.tar.gz"
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: pairing-timer-release-linux
+          path: dist
+
+  # Fail-closed gate (C2, invariant 2): runs only if ALL three build jobs
+  # succeeded. No if: escape hatches, no continue-on-error above.
+  release:
+    needs: [build-macos, build-windows, build-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate tag convention
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v ]]; then
+            echo "::error::Tag '$RELEASE_TAG' does not match the required convention ^v* (C1.1)"
+            exit 1
+          fi
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: pairing-timer-release-*
+          path: dist
+          merge-multiple: true
+      - name: Verify exactly three archives arrived
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          for f in "PairingTimer-${VERSION}-macos.zip" \
+                   "PairingTimer-${VERSION}-windows.zip" \
+                   "PairingTimer-${VERSION}-linux.tar.gz"; do
+            test -s "dist/$f" || { echo "::error::missing release asset dist/$f"; exit 1; }
+          done
+          actual=$(find dist -maxdepth 1 -type f | wc -l)
+          if [ "$actual" -ne 3 ]; then
+            echo "::error::expected exactly 3 archives, found $actual"
+            exit 1
+          fi
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" dist/* --generate-notes --verify-tag
