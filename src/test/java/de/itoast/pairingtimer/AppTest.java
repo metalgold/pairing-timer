@@ -9,6 +9,8 @@ import javax.swing.WindowConstants;
 import java.awt.GraphicsEnvironment;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.timeout;
@@ -141,6 +144,42 @@ class AppTest {
 
         assertTrue(frame.window().isVisible(),
                 "the tray's 'Show window' action must show the real window again");
+        frame.window().dispose();
+    }
+
+    @Test
+    void exitWiringRunsCleanupBeforeTheInjectedExitTarget() {
+        // T019/T020 end-to-end: the popup's "Exit" entry must run the
+        // indicator's stop() — icon removal — to completion, and only then
+        // fire the exit target (in production System.exit(0), here a fake
+        // so the test JVM survives). The injected target is what proves the
+        // ordering: cleanup already done when it runs.
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        TimerConfiguration configuration = new TimerConfiguration();
+        TimerPanel panel = new TimerPanel(configuration);
+        TimerFrame frame = new TimerFrame(panel, configuration, null);
+        TrayStatusIndicator indicator =
+                new TrayStatusIndicator(panel, panel.getTheme(), () -> false, App.TRAY_ICON_SIZE);
+        TrayIcon icon = mock(TrayIcon.class);
+        indicator.installIcon(icon);
+        indicator.onStateChanged();
+        verify(icon, times(1)).setImage(any());
+
+        AtomicBoolean runningWhenExitTargetFired = new AtomicBoolean(true);
+        AtomicInteger exitTargetCalls = new AtomicInteger();
+        App.wireTrayActions(indicator, frame, () -> {
+            runningWhenExitTargetFired.set(indicator.isRunning());
+            exitTargetCalls.incrementAndGet();
+        });
+
+        indicator.menuEntries().get(2).action().run();
+
+        assertEquals(1, exitTargetCalls.get(), "the exit item must fire the exit target");
+        assertFalse(runningWhenExitTargetFired.get(),
+                "stop() must have completed before the exit target fires (C5 ordering)");
+        // After stop() the refresh is disabled — the icon is never touched again.
+        indicator.onStateChanged();
+        verify(icon, times(1)).setImage(any());
         frame.window().dispose();
     }
 

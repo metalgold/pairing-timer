@@ -6,8 +6,10 @@ import org.junit.jupiter.api.Test;
 import javax.swing.WindowConstants;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
+import java.awt.event.WindowEvent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -82,6 +84,25 @@ class TimerFrameTest {
         TimerConfiguration configuration = new TimerConfiguration();
         frame = new TimerFrame(new TimerPanel(configuration), configuration, indicator);
         assertEquals(WindowConstants.HIDE_ON_CLOSE, frame.window().getDefaultCloseOperation());
+    }
+
+    @Test
+    void windowClosingWithRunningIndicatorHidesFrameAndKeepsTheJvmAlive() {
+        // T020 (Story 3, FR-006): the real window-close event on a frame
+        // backed by a running indicator must hide the frame — the app lives
+        // on in the tray. That the test JVM survives this dispatch is the
+        // proof of the "no exit" half (an EXIT_ON_CLOSE frame would have
+        // killed it; the policy tests above pin that case separately).
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        TrayStatusIndicator indicator = mock(TrayStatusIndicator.class);
+        when(indicator.isRunning()).thenReturn(true);
+        TimerConfiguration configuration = new TimerConfiguration();
+        frame = new TimerFrame(new TimerPanel(configuration), configuration, indicator);
+
+        frame.window().dispatchEvent(new WindowEvent(frame.window(), WindowEvent.WINDOW_CLOSING));
+
+        assertFalse(frame.window().isVisible(),
+                "WINDOW_CLOSING must hide the frame (HIDE_ON_CLOSE), not exit the app");
     }
 
     @Test
