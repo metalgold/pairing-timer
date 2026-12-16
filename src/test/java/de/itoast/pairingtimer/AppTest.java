@@ -1,0 +1,124 @@
+package de.itoast.pairingtimer;
+
+import de.itoast.pairingtimer.theme.ThemeCatalog;
+import de.itoast.pairingtimer.theme.ThemeSettings;
+import org.junit.jupiter.api.Test;
+
+import javax.swing.JPanel;
+import javax.swing.WindowConstants;
+import java.awt.GraphicsEnvironment;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+
+/**
+ * T012 — App-level regression coverage: the zero-arg launch inputs
+ * ({@code TimerConfiguration.configure}), the tolerant startup theme
+ * resolution, and the guarded tray wiring of contract C6 — with the
+ * availability supplier faked unavailable, the load path must still resolve
+ * a theme and create the panel without throwing, and never touch the real
+ * {@code java.awt.SystemTray} (headless-safe; Constitution Principle IV).
+ */
+class AppTest {
+
+    // ------------------------------------------------------------------
+    // Launch inputs + startup resolution — headless, always runs
+    // ------------------------------------------------------------------
+
+    @Test
+    void configureParsesFourArgs() {
+        TimerConfiguration configuration = TimerConfiguration.configure(new String[]{"60", "30", "4", "10"});
+        assertEquals(60, configuration.getPairingDuration());
+        assertEquals(30, configuration.getPauseDuration());
+        assertEquals(4, configuration.getPairingSessionsBeforePause());
+        assertTrue(configuration.hasLimitedPairingSessions());
+        assertEquals(10, configuration.getMaxPairingSessions());
+    }
+
+    @Test
+    void configureWithoutArgsKeepsTheDefaults() {
+        TimerConfiguration configuration = TimerConfiguration.configure(null);
+        assertEquals(600, configuration.getPairingDuration());
+        assertEquals(300, configuration.getPauseDuration());
+        assertEquals(4, configuration.getPairingSessionsBeforePause());
+        assertFalse(configuration.hasLimitedPairingSessions());
+    }
+
+    @Test
+    void startupThemeResolutionNeverYieldsNull() {
+        assertNotNull(new ThemeCatalog().resolve(ThemeSettings.forApp().load()));
+    }
+
+    @Test
+    void panelIsCreatedWithTimerAndTheme() {
+        TimerPanel panel = new TimerPanel(new TimerConfiguration());
+        assertNotNull(panel.getTheme());
+        assertNotNull(panel.getTimer());
+    }
+
+    // ------------------------------------------------------------------
+    // Guarded tray wiring (contract C6) — headless, always runs
+    // ------------------------------------------------------------------
+
+    @Test
+    void unavailableAvailabilityYieldsNoIndicatorAndTouchesNoTray() {
+        TimerPanel panel = new TimerPanel(new TimerConfiguration());
+        // The faked supplier answers false: createTrayIndicator must return
+        // null before any TrayIcon construction — no SystemTray call at all.
+        assertNull(App.createTrayIndicator(panel, () -> false));
+    }
+
+    @Test
+    void repaintHookIgnoresForeignComponentsAndAMissingIndicator() {
+        App.TrayRepaintHook hook = new App.TrayRepaintHook();
+        TimerPanel panel = new TimerPanel(new TimerConfiguration());
+        JPanel foreign = new JPanel();
+        hook.bind(panel, null);
+        // Repaints of anything but the watched panel — and any repaint while
+        // no indicator is bound — must be plain no-ops, never throw.
+        assertDoesNotThrow(() -> hook.addDirtyRegion(foreign, 0, 0, 10, 10));
+        assertDoesNotThrow(() -> hook.addDirtyRegion(panel, 0, 0, 10, 10));
+    }
+
+    // ------------------------------------------------------------------
+    // Full load path — needs a display, skipped headlessly
+    // ------------------------------------------------------------------
+
+    @Test
+    void loadPathWithFakedUnavailableTrayBuildsTheUiAsToday() {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        TimerFrame frame = App.loadUIWith(new TimerConfiguration(), () -> false);
+        assertNotNull(frame);
+        assertNotNull(frame.window());
+        // Invariant I1: without an indicator the frame keeps EXIT_ON_CLOSE.
+        assertEquals(WindowConstants.EXIT_ON_CLOSE, frame.window().getDefaultCloseOperation());
+        frame.window().dispose();
+    }
+
+    @Test
+    void repaintHookPushesWatchedPanelRepaintsToTheIndicator() {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        App.TrayRepaintHook hook = new App.TrayRepaintHook();
+        TimerPanel panel = new TimerPanel(new TimerConfiguration());
+        TrayStatusIndicator indicator = mock(TrayStatusIndicator.class);
+        hook.bind(panel, indicator);
+
+        hook.addDirtyRegion(panel, 0, 0, 10, 10);
+        // The hook dispatches via invokeLater; the EDT runs the refresh.
+        verify(indicator, timeout(2000)).onStateChanged();
+
+        // A repaint of a foreign component must not push anything (the call
+        // above remains the only dispatch).
+        hook.addDirtyRegion(new JPanel(), 0, 0, 1, 1);
+        verify(indicator, times(1)).onStateChanged();
+    }
+}

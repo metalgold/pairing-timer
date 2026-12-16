@@ -3,12 +3,19 @@ package de.itoast.pairingtimer;
 import de.itoast.pairingtimer.theme.ThemeCatalog;
 import de.itoast.pairingtimer.theme.ThemeSettings;
 
+import javax.swing.JComponent;
+import javax.swing.RepaintManager;
+import javax.swing.SwingUtilities;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.function.BooleanSupplier;
 
 public class App {
+
+    /** Edge length of the tray icon in pixels — the legibility floor for the procedural glyph (research R3, T005). */
+    static final int TRAY_ICON_SIZE = 16;
 
     public static void main(String[] args) throws InterruptedException {
         // Must run before any AWT/Swing class is loaded: the JDK reads
@@ -18,6 +25,27 @@ public class App {
     }
 
     private static void loadUIWith(TimerConfiguration timerConfiguration) {
+        loadUIWith(timerConfiguration, SystemTrayProbe::available);
+    }
+
+    /**
+     * The launch path with the tray availability injected (contract C6, T010):
+     * the zero-arg path stays untouched (Constitution Principle V), the seam
+     * exists so tests can fake the probe (T012). Order per C6: panel first,
+     * then the guarded tray wiring, then the frame — the indicator must exist
+     * before the frame so {@code TimerFrame} can pick its close operation.
+     * When the availability probe says {@code false}, the indicator stays
+     * {@code null} and the app behaves exactly as today (FR-007, invariant I1).
+     *
+     * @return the created frame (package-private for the test seam, T012)
+     */
+    static TimerFrame loadUIWith(TimerConfiguration timerConfiguration, BooleanSupplier trayAvailability) {
+        // The repaint hook must be installed before any Swing component is
+        // created, so every component resolves to this manager (research R4,
+        // contract C7: push-based updates, no polling, no extra thread).
+        TrayRepaintHook trayHook = new TrayRepaintHook();
+        RepaintManager.setCurrentManager(trayHook);
+
         TimerPanel timerPanel = new TimerPanel(timerConfiguration);
         // Startup theme resolution (T016, contract C5): the saved
         // preference is applied before the frame is shown. load() is
@@ -25,7 +53,63 @@ public class App {
         // Classic, never throws) and resolve() never returns null, so no
         // error path exists here (FR-009, SC-007).
         timerPanel.setTheme(new ThemeCatalog().resolve(ThemeSettings.forApp().load()));
-        new TimerFrame(timerPanel, timerConfiguration);
+
+        TrayStatusIndicator indicator = createTrayIndicator(timerPanel, trayAvailability);
+        trayHook.bind(timerPanel, indicator);
+
+        return new TimerFrame(timerPanel, timerConfiguration, indicator);
+    }
+
+    /**
+     * The guarded tray wiring (contract C6): {@code null} when the availability
+     * seam says {@code false} — no indicator, no tray contact, app behaves as
+     * today (FR-007). When available, the indicator is created with the
+     * panel's current theme and started; a failed start degrades to a
+     * non-running indicator (the indicator's own silent no-op), which
+     * {@code TimerFrame.closeOperationFor} still treats as "no tray".
+     */
+    static TrayStatusIndicator createTrayIndicator(TimerPanel panel, BooleanSupplier availability) {
+        if (!availability.getAsBoolean()) {
+            return null;
+        }
+        TrayStatusIndicator indicator =
+                new TrayStatusIndicator(panel, panel.getTheme(), availability, TRAY_ICON_SIZE);
+        indicator.start();
+        return indicator;
+    }
+
+    /**
+     * Push-based tray refresh (research R4, contract C7): piggybacks on the
+     * panel's repaint path — the existing per-second timer tick already calls
+     * {@code panel.repaint(...)}, and repaints also fire on resize, activation,
+     * and configuration restarts — and pushes every panel repaint into the
+     * indicator's {@code onStateChanged()}. No polling loop, no extra thread
+     * (C7 I1); the refresh stays cheap, so the extra repaint traffic from
+     * resize/activation is harmless. Installed as the current
+     * {@link RepaintManager} before any component is created; repaints arrive
+     * off the EDT (the timer tasks run on their own threads), so the refresh
+     * is dispatched onto the EDT.
+     */
+    static class TrayRepaintHook extends RepaintManager {
+        private volatile TimerPanel panel;
+        private volatile TrayStatusIndicator indicator;
+
+        /** Binds the watched panel and (optionally) the indicator; both may be set after installation. */
+        void bind(TimerPanel panel, TrayStatusIndicator indicator) {
+            this.panel = panel;
+            this.indicator = indicator;
+        }
+
+        @Override
+        public void addDirtyRegion(JComponent c, int x, int y, int w, int h) {
+            super.addDirtyRegion(c, x, y, w, h);
+            if (c == panel && indicator != null) {
+                // onStateChanged() is a no-op when the indicator never made it
+                // into the tray, and re-resolves the state fresh every time
+                // (C7 I2 — the timer instance is never cached).
+                SwingUtilities.invokeLater(indicator::onStateChanged);
+            }
+        }
     }
 
     /**
