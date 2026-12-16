@@ -102,6 +102,17 @@ packaging is a regression (amended 2026-12-15, v3.0.0: Linux added).
   `./gradlew test` for the test gate alone; `./gradlew jar` for the
   plain jar). The suite MUST be green before commit; a pre-commit test
   gate is part of the project's history.
+- Continuous integration (features 004/005): GitHub Actions
+  (`.github/workflows/ci.yml`) runs the full test suite and build on
+  every push to `master` (the repo's default branch) and on every pull
+  request, in three parallel jobs (macOS, Windows, Linux). Each job
+  also packages its platform's app-image (`packageMacApp`,
+  `packageWindowsApp`, `packageLinuxApp`), verifies the output exists,
+  and uploads it as the run artifact `pairing-timer-macos` /
+  `pairing-timer-windows` / `pairing-timer-linux`. CI extends, not
+  replaces, the local gate: a change MUST be green locally before
+  commit and MUST stay green in CI; a packaging regression caught by
+  CI violates Principle V.
 - Changes follow the Spec Kit workflow: specify → plan → tasks →
   implement, with features numbered sequentially (see `.specify/`).
 - Each feature's tasks MUST list the constitution principles it touches;
@@ -129,9 +140,26 @@ default, the constitution wins unless amended here first.
   `build.gradle.kts`, is the authoritative source for stack, workflow,
   and launch behavior.
 
-**Version**: 3.0.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-15
+**Version**: 3.1.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-16
 
 ## Amendment Record
+
+### v3.1.0 (2026-12-16) — MINOR: CI workflow guidance in Development Workflow
+
+**Rationale**: feature `004-github-ci-pipeline` was implemented (workflow
+`.github/workflows/ci.yml`), and feature `005-multiplatform-builds`
+turned it into a three-job pipeline (macOS, Windows, Linux) in which
+each job packages its platform's app-image and uploads exactly one
+artifact (`pairing-timer-macos` / `pairing-timer-windows` /
+`pairing-timer-linux`) on success. The Development Workflow section did
+not reflect this, so its guidance is materially expanded. No principle
+was removed, renamed, or redefined and no platform guarantee changed —
+hence MINOR.
+
+- Development Workflow: added a "Continuous integration" bullet
+  covering push/PR triggers on `master`, the three-platform packaging
+  verification gates, artifact upload, and the relationship between the
+  local pre-commit gate and the CI run.
 
 ### v3.0.0 (2026-12-15) — MAJOR: Linux app-image added to the supported distributions
 
