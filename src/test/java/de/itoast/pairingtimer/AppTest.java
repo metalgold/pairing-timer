@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import javax.swing.JPanel;
 import javax.swing.WindowConstants;
 import java.awt.GraphicsEnvironment;
+import java.awt.SystemTray;
+import java.awt.TrayIcon;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,6 +29,9 @@ import static org.mockito.Mockito.verify;
  * availability supplier faked unavailable, the load path must still resolve
  * a theme and create the panel without throwing, and never touch the real
  * {@code java.awt.SystemTray} (headless-safe; Constitution Principle IV).
+ * Extended for Story 2 (T016): the restore wiring targets the real window,
+ * and a trayless host degrades to {@code EXIT_ON_CLOSE} even when the
+ * availability seam says {@code true}.
  */
 class AppTest {
 
@@ -101,6 +106,41 @@ class AppTest {
         assertNotNull(frame.window());
         // Invariant I1: without an indicator the frame keeps EXIT_ON_CLOSE.
         assertEquals(WindowConstants.EXIT_ON_CLOSE, frame.window().getDefaultCloseOperation());
+        frame.window().dispose();
+    }
+
+    @Test
+    void traylessHostDegradesToExitOnCloseEvenWhenAvailable() {
+        // The availability seam faked *true*, but the host has no tray
+        // (or runs headless): the indicator never makes it in, so the frame
+        // must still keep today's EXIT_ON_CLOSE (C6 "created successfully",
+        // FR-007). Skipped on tray-capable hosts, where the indicator would
+        // really start.
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        assumeFalse(SystemTray.isSupported());
+        TimerFrame frame = App.loadUIWith(new TimerConfiguration(), () -> true);
+        assertEquals(WindowConstants.EXIT_ON_CLOSE, frame.window().getDefaultCloseOperation());
+        frame.window().dispose();
+    }
+
+    @Test
+    void restoreWiringTargetsTheRealWindow() {
+        // T015 end-to-end: the popup's "Show window" entry must reach the
+        // real window's restore() — hidden first, then shown again.
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        TimerConfiguration configuration = new TimerConfiguration();
+        TimerPanel panel = new TimerPanel(configuration);
+        TimerFrame frame = new TimerFrame(panel, configuration, null);
+        TrayStatusIndicator indicator =
+                new TrayStatusIndicator(panel, panel.getTheme(), () -> false, App.TRAY_ICON_SIZE);
+        indicator.installIcon(mock(TrayIcon.class));
+        App.wireTrayActions(indicator, frame);
+
+        frame.window().setVisible(false);
+        indicator.menuEntries().get(1).action().run();
+
+        assertTrue(frame.window().isVisible(),
+                "the tray's 'Show window' action must show the real window again");
         frame.window().dispose();
     }
 
