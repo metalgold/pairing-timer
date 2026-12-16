@@ -119,10 +119,13 @@ public class TrayStatusIndicator {
 
     /**
      * Creates the tray icon — image, tooltip, and three-item popup — and adds
-     * it to the system tray. Silent no-op when {@code availability.get()} is
-     * {@code false} (FR-007); any failure while building or adding the icon
-     * degrades the same way: no icon, no exception, no partial state. Calling
-     * this on an already-running indicator is a no-op.
+     * it to the system tray with image autosizing disabled and the render
+     * size compensated for the desktop's UI scale, so the host blits exactly
+     * {@code size × size} device pixels into its slot (contract C1 pixel
+     * mapping, platform note). Silent no-op when {@code availability.get()}
+     * is {@code false} (FR-007); any failure while building or adding the
+     * icon degrades the same way: no icon, no exception, no partial state.
+     * Calling this on an already-running indicator is a no-op.
      */
     public void start() {
         if (running || !availability.getAsBoolean()) {
@@ -130,9 +133,18 @@ public class TrayStatusIndicator {
         }
         try {
             TimerState state = resolveState();
-            BufferedImage image = TrayIconRenderer.render(theme, state, size);
+            BufferedImage image = TrayIconRenderer.render(theme, state, effectiveIconSize(size));
             PopupMenu popup = buildPopupMenu();
             TrayIcon icon = new TrayIcon(image, tooltipFor(), popup);
+            // Pixel mapping (contract C1, platform notes): two JDK behaviors
+            // would otherwise magnify and clip the glyph on XEmbed hosts —
+            // the default autosize stretches the image onto the fixed 24×24
+            // tray canvas, and the tray canvas's Graphics carries a
+            // sun.java2d.uiScale transform that blits the image again at
+            // uiScale× size. Disabling autosize plus rendering at
+            // size/uiScale (see effectiveIconSize) makes the host draw the
+            // image at exactly size×size device pixels.
+            icon.setImageAutoSize(false);
             SystemTray systemTray = SystemTray.getSystemTray();
             systemTray.add(icon);
             // Only commit state once the icon is really in the tray — no partial state.
@@ -197,7 +209,7 @@ public class TrayStatusIndicator {
         if (!running) {
             return;
         }
-        trayIcon.setImage(TrayIconRenderer.render(theme, resolveState(), size));
+        trayIcon.setImage(TrayIconRenderer.render(theme, resolveState(), effectiveIconSize(size)));
         trayIcon.setToolTip(tooltipFor());
         syncToggleLabel();
     }
@@ -308,6 +320,40 @@ public class TrayStatusIndicator {
     /** Re-resolves from the panel's current timer + configuration — never cached (C7 I2, C1 I4). */
     private TimerState resolveState() {
         return TimerStateResolver.resolve(panel.getTimer(), panel.getTimerConfiguration());
+    }
+
+    /**
+     * The edge length the icon image must be rendered at so the tray host
+     * blits it at exactly {@code size × size} device pixels (contract C1
+     * pixel mapping, platform notes).
+     *
+     * <p>On HiDPI desktops {@code App.applyHiDpiScale()} sets
+     * {@code sun.java2d.uiScale} (2 on this 192-DPI GNOME/XWayland host),
+     * and the JDK's tray canvas paints through a Canvas {@code Graphics}
+     * that carries that scale as its default transform:
+     * {@code IconCanvas.paint()} blits the image-sized buffer through the
+     * transform, so a {@code size × size} image lands as
+     * {@code size×scale × size×scale} device pixels and gets clipped by the
+     * host's fixed 16×16 slot — the observed 2×-zoomed, cropped glyph.
+     * Rendering at {@code size / scale} pre-compensates: the transform
+     * scales it back to exactly {@code size × size} device pixels.</p>
+     *
+     * <p>The property is set before any AWT class loads, so it is stable by
+     * the time the indicator runs; reading it per render keeps this function
+     * stateless and testable. Missing, unparsable, or below 1 all mean scale
+     * 1 (rendering unchanged); the result is always at least 1 pixel.</p>
+     */
+    static int effectiveIconSize(int size) {
+        int scale = 1;
+        String raw = System.getProperty("sun.java2d.uiScale");
+        if (raw != null) {
+            try {
+                scale = Math.max(1, Integer.parseInt(raw.trim()));
+            } catch (NumberFormatException ignored) {
+                scale = 1;
+            }
+        }
+        return Math.max(1, size / scale);
     }
 
     /**

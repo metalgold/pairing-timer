@@ -66,7 +66,7 @@ one instance at a time). It mirrors Entity 2 and exposes the FR-005 actions.
 |-----------|---------------|-------|
 | presence | `TrayIcon` in the OS status area | Created in `start()` only when availability is `true`; exactly one per instance (contract C1, I1). |
 | mirrored state | derived `TimerState` (Entity 2) | Re-read on every update, never cached (contract C1, I4). |
-| icon image | `BufferedImage` from `TrayIconRenderer` | Square, transparent background, theme accent color (contract C4). |
+| icon image | `BufferedImage` from `TrayIconRenderer` | Square ARGB: opaque dark tile background, lightened theme accent glyph; render edge is `size / uiScale` so the host blits exactly `size × size` device pixels (contract C1 pixel mapping, C4; platform notes). |
 | tooltip | `TimeUtil.remainingTimeToString(...)` | Refreshed with every state change; empty string at 0 s handled gracefully (contract C1). |
 | popup actions | 3 menu items | Toggle (label from `TimerPanel.getToggleText()`), restore, exit — in that order (contract C1, I3). |
 | lifecycle | create at startup / stop at exit | `stop()` removes + disposes the icon, idempotently; exit ordering guarded (contract C5). |

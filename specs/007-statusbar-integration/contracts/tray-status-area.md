@@ -19,6 +19,14 @@ availability, int size)` — so no unit test ever touches the real `SystemTray`.
   adds it to the system tray, and attaches the popup menu and tooltip. If
   `availability.get()` returns `false`, `start()` is a silent no-op: no icon,
   no exception, no partial state (FR-007).
+- **Pixel mapping**: the icon is installed with image autosizing **disabled**
+  (`TrayIcon.setImageAutoSize(false)`) and rendered at `size / uiScale`
+  pixels, so the tray host blits exactly `size × size` device pixels into its
+  slot. Two JDK behaviors would otherwise magnify and clip the glyph on
+  XEmbed hosts: the default autosize stretches the image onto the fixed 24×24
+  tray canvas, and the tray canvas's `Graphics` carries the
+  `sun.java2d.uiScale` transform, blitting the image again at `uiScale ×`
+  size (platform notes below).
 - **Popup menu**: exactly three items, in order — (1) start/pause toggle,
   (2) restore main window, (3) exit app (FR-005, Story 2 Option B). No other
   menu item exists.
@@ -93,14 +101,19 @@ pure function mapping the live timer model onto the four states of
 `Theme.draw(Graphics2D, ...)` seam shape so icons are theme-aware and
 headless-testable:
 
-- Returns a non-null `BufferedImage` of exactly `size × size` pixels with a
-  transparent background (ARGB).
-- Draws using the theme's accent color; the four states are visually
-  distinguishable at status-area sizes (16–20 px on macOS/Windows, standard
-  Linux tray size).
+- Returns a non-null `BufferedImage` of exactly `size × size` pixels: an
+  **opaque dark tile** (`TRAY_BACKGROUND`) with the glyph drawn on top (ARGB).
+  Transparency is not used — XEmbed tray hosts composite the image onto an
+  opaque canvas fill and clip it to a fixed square slot, so an explicit tile is
+  the deterministic light/dark mechanism (platform note below).
+- Draws the glyph in a **lightened** variant of the theme's signature accent
+  (`CLASSIC_GLYPH` light gray, `SWISS_GLYPH` light steel blue), each keeping a
+  WCAG contrast of at least 4.5:1 against the tile; the four states are
+  visually distinguishable at status-area sizes (16–20 px on macOS/Windows,
+  standard Linux tray size).
 - `size` must be positive; a non-positive `size` is rejected (exception or
   documented fallback — never a silent 0×0 image).
-- A `null` theme falls back to a sensible default accent and never throws
+- A `null` theme falls back to the Classic glyph and never throws
   (mirrors the tolerance `ThemeCatalog.resolve` already has).
 - Uses no `Toolkit`, no `SystemTray`, no display — renders into an offscreen
   `BufferedImage` only.
@@ -109,8 +122,9 @@ headless-testable:
 
 - **I1**: pure function — identical inputs produce pixel-identical output;
   runs on CI without a display.
-- **I2**: output is always a square ARGB image with transparent background
-  (legible on light and dark status areas — FR-004, spec edge cases).
+- **I2**: output is always a square ARGB image with an opaque dark tile
+  background and a lightened accent glyph (legible on light and dark status
+  areas — FR-004, spec edge cases).
 - **I3**: the four `TimerState` values map to four distinct renderings.
 
 ## C5. Lifecycle guard and exit ordering (FR-006)
@@ -195,3 +209,42 @@ State changes reach the indicator through push, never polling:
 - **I2**: every update re-reads the panel's *current* timer instance —
   `resume()` returns a new object, so cached references would drift.
 - **I3**: the existing sound path fires unchanged on phase end.
+
+## Platform notes (XEmbed Linux trays, verified 2026-12-16)
+
+Findings from live probing on this GNOME Shell/XWayland host (JDK 25), which
+the C1 pixel-mapping clause and the C4 opaque tile exist to absorb:
+
+- **Fixed canvas, fixed slot**: the JDK renders tray icons onto a hard-coded
+  24×24 canvas (`TRAY_ICON_WIDTH/HEIGHT` in `sun.awt.X11.XTrayIconPeer`), and
+  with the default `imageAutoSize=true` the image is stretched onto it. The
+  XEmbed host meanwhile enforces a 16×16 slot for the embedded frame
+  (measured: `JavaEmbeddedFrame 16x16` in the X tree), so any magnified render
+  is clipped from the origin — only the upper-left fraction of the glyph
+  remained visible. `setImageAutoSize(false)` stops the canvas stretch.
+- **HiDPI canvas transform (the 2× zoom)**: `IconCanvas.paint()` blits the
+  image-sized buffer through the canvas's own `Graphics`
+  (`g.drawImage(bufImage, 0, 0, curW, curH, null)`), which carries the
+  `sun.java2d.uiScale` value as its default transform — measured 2.0 on this
+  host (`Xft.dpi: 192` → `App.applyHiDpiScale()` sets `uiScale=2`; probe:
+  `Canvas.getGraphics().getTransform()` → Scale 2.0 on `:0`). A 16×16 image
+  is therefore blitted as 32×32 device pixels into the 16×16 slot: exactly
+  the observed "too large / zoomed, clipped glyph" — and `setImageAutoSize
+  (false)` alone does **not** fix it. The indicator compensates by rendering
+  at `size / uiScale` (8×8 here), so the transform scales it back to exactly
+  16×16 device pixels; on uiScale=1 hosts the render size is unchanged.
+  (Known JDK issue family: Launchpad #2085020, JDK-8300280, JDK-8150176.)
+- **No transparency over XEmbed**: `IconCanvas.paint()` fills the render
+  buffer with an opaque background color before drawing the image — an ARGB
+  image with transparent areas shows as an opaque square (white on the default
+  canvas background). An explicit opaque dark tile with lightened glyphs
+  (C4 I2) is therefore the only deterministic rendering across appearances.
+- **Tray-host restart can kill the app (JDK bug)**: when the tray host goes
+  away, the JDK's `eframeXED` ReparentNotify handler schedules icon removal on
+  the EDT via `SystemTray.getSystemTray()`; if the tray selection is
+  momentarily unavailable, that call throws `UnsupportedOperationException`
+  uncaught on the EDT, which then dies and the app exits. This path is inside
+  the JDK and cannot be guarded from app code — the documented mitigation is
+  a relaunch after a tray-host restart. Observed live on this host during the
+  007 verification (tray selection owner changed from `0x200045` to
+  `0x200054`).

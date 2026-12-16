@@ -26,17 +26,28 @@ import java.awt.image.BufferedImage;
  * pixel-identical output, and it runs headlessly (no {@code Toolkit}, no
  * {@code SystemTray}, no display — Constitution IV).</p>
  *
+ * <p><b>Opaque dark tile</b> (C4 I2, platform note): the image fills its
+ * whole area with an opaque {@link #TRAY_BACKGROUND} tile and draws the glyph
+ * in a <em>lightened</em> variant of the theme accent. Transparency cannot be
+ * relied on for XEmbed tray hosts: the JDK's icon canvas fills itself with an
+ * opaque background before compositing the image, and the host enforces a
+ * fixed square slot — so an explicit dark tile is the deterministic
+ * light/dark mechanism (FR-004), and the lightened glyphs keep a WCAG contrast
+ * of at least 4.5:1 against it.</p>
+ *
  * <p><b>Theme awareness</b> (C4): {@link Theme} exposes no accent accessor
- * and must not be modified (C6 I4, R2), so the accent is derived through a
- * closed mapping onto the two bundled themes, mirroring each theme's
+ * and must not be modified (C6 I4, R2), so the glyph color is derived through
+ * a closed mapping onto the two bundled themes, lightened from each theme's
  * signature color:</p>
  * <ul>
  *   <li>{@link ClassicTheme} → the pie's normal color ({@link Color#gray},
  *       the {@code PiePainter} / {@code determineColorAccordingToRemainingTime}
- *       resting color);</li>
+ *       resting color) lightened to {@link #CLASSIC_GLYPH}
+ *       (light gray);</li>
  *   <li>{@link SwissTheme} → the dauphine hand's dark blued steel
- *       ({@code new Color(24, 42, 100)}, {@code SwissTheme.drawHand});</li>
- *   <li>{@code null} or any other theme → the Classic accent, mirroring the
+ *       ({@code new Color(24, 42, 100)}, {@code SwissTheme.drawHand})
+ *       lightened to {@link #SWISS_GLYPH} (light steel blue);</li>
+ *   <li>{@code null} or any other theme → the Classic glyph, mirroring the
  *       tolerance {@code ThemeCatalog.resolve} already has for unknown
  *       inputs.</li>
  * </ul>
@@ -44,8 +55,7 @@ import java.awt.image.BufferedImage;
  * <p><b>State glyphs</b> (C4 I3, FR-002/FR-004): four visually distinct
  * shapes — {@code STOPPED} a hollow ring, {@code PAIRING} a filled dot,
  * {@code PAUSE} two bars, {@code ENDED} a checkmark — legible at the
- * 16–20 px status-area sizes on light and dark appearances (the transparent
- * background is the light/dark mechanism, C4 I2).</p>
+ * 16–20 px status-area sizes on light and dark appearances (C4 I2).</p>
  */
 final class TrayIconRenderer {
 
@@ -55,16 +65,33 @@ final class TrayIconRenderer {
     /** Swiss accent: the dauphine hand's dark blued steel (SwissTheme). */
     static final Color SWISS_ACCENT = new Color(24, 42, 100);
 
+    /**
+     * The opaque tile background every icon fills (C4 I2). XEmbed tray hosts
+     * composite the image onto an opaque canvas fill and clip it to a fixed
+     * square slot, so transparency cannot survive the platform — the explicit
+     * dark tile is the deterministic light/dark mechanism instead. Sits just
+     * above the dark GNOME top bar (≈ RGB 19,19,19) so the icon reads as a
+     * deliberate tile rather than a white glare square.
+     */
+    static final Color TRAY_BACKGROUND = new Color(32, 32, 32);
+
+    /** Classic glyph: {@link #CLASSIC_ACCENT} lightened to a light gray. */
+    static final Color CLASSIC_GLYPH = new Color(200, 200, 200);
+
+    /** Swiss glyph: {@link #SWISS_ACCENT} lightened to a light steel blue. */
+    static final Color SWISS_GLYPH = new Color(110, 150, 220);
+
     private TrayIconRenderer() {
         // Pure rendering seam — never instantiated.
     }
 
     /**
-     * Renders the glyph for {@code state} into a square ARGB image with a
-     * transparent background (contract C4).
+     * Renders the glyph for {@code state} into a square ARGB image: an
+     * opaque {@link #TRAY_BACKGROUND} tile with the theme's lightened glyph
+     * color on top (contract C4).
      *
      * @param theme the app's current theme; {@code null} or unknown themes
-     *              fall back to the Classic accent and never throw (C4)
+     *              fall back to the Classic glyph and never throw (C4)
      * @param state the derived state to render; {@code null} renders the
      *              {@link TimerState#STOPPED} glyph (the resolver's own
      *              null fallback, C3)
@@ -86,11 +113,14 @@ final class TrayIconRenderer {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g2 = image.createGraphics();
         try {
+            // Opaque tile first (C4 I2) — XEmbed can never honor transparency.
+            g2.setColor(TRAY_BACKGROUND);
+            g2.fillRect(0, 0, size, size);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL,
                     RenderingHints.VALUE_STROKE_PURE);
-            g2.setColor(accentFor(theme));
+            g2.setColor(glyphFor(theme));
             drawState(g2, effectiveState, size);
         } finally {
             g2.dispose();
@@ -99,16 +129,18 @@ final class TrayIconRenderer {
     }
 
     /**
-     * The accent color for the given theme (C4): Swiss blued steel for
-     * {@link SwissTheme}, the Classic pie gray for everything else —
-     * including {@code null} and unknown implementations, mirroring
-     * {@code ThemeCatalog.resolve}'s unknown-id tolerance.
+     * The glyph color for the given theme (C4): light steel blue for
+     * {@link SwissTheme}, light gray for everything else — including
+     * {@code null} and unknown implementations, mirroring
+     * {@code ThemeCatalog.resolve}'s unknown-id tolerance. Both are lightened
+     * from their theme's signature accent ({@link #SWISS_ACCENT},
+     * {@link #CLASSIC_ACCENT}) to stay legible on the dark tile.
      */
-    static Color accentFor(Theme theme) {
+    static Color glyphFor(Theme theme) {
         if (theme instanceof SwissTheme) {
-            return SWISS_ACCENT;
+            return SWISS_GLYPH;
         }
-        return CLASSIC_ACCENT;
+        return CLASSIC_GLYPH;
     }
 
     /** Draws the state glyph with the current graphics color (set by {@link #render}). */
