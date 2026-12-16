@@ -57,7 +57,22 @@ public class App {
         TrayStatusIndicator indicator = createTrayIndicator(timerPanel, trayAvailability);
         trayHook.bind(timerPanel, indicator);
 
-        return new TimerFrame(timerPanel, timerConfiguration, indicator);
+        TimerFrame frame = new TimerFrame(timerPanel, timerConfiguration, indicator);
+        wireTrayActions(indicator, frame);
+        return frame;
+    }
+
+    /**
+     * Tray action wiring (T014/T015): the toggle needs no caller — the
+     * indicator delegates to {@link TimerPanel#toggle()} itself and refreshes
+     * from the panel (research R5) — so only the restore action is injected
+     * here, targeting the real window's {@link TimerFrame#restore()} (C6).
+     * Without an indicator there is no popup, hence nothing to wire.
+     */
+    static void wireTrayActions(TrayStatusIndicator indicator, TimerFrame frame) {
+        if (indicator != null) {
+            indicator.setRestoreRequested(frame::restore);
+        }
     }
 
     /**

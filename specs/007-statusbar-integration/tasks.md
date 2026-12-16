@@ -80,10 +80,10 @@ Single-project Gradle layout: sources under `src/main/java/de/itoast/pairingtime
 
 **Independent test**: with the timer running, click the tray toggle → timer pauses and the icon switches to the pause appearance; click restore → the window comes to front.
 
-- [ ] T014 [US2] Wire the toggle action in `src/main/java/de/itoast/pairingtimer/TrayStatusIndicator.java`: the popup's "Start/Stop timer" item invokes `TimerPanel.toggle()` (not duplicated logic — research.md R5), then refreshes icon, tooltip, and menu text from `TimerPanel.getToggleText()`/current state.
-- [ ] T015 [US2] Wire the restore action in `TrayStatusIndicator.java`: the popup's "Show window" item invokes the injected restore callback (which calls `TimerFrame.restore()` per contract C6).
-- [ ] T016 [US2] Extend `src/test/java/de/itoast/pairingtimer/TrayStatusIndicatorTest.java` for Story 2: activating the toggle invokes `TimerPanel.toggle()` exactly once and re-renders for the new derived state; activating restore invokes the restore callback exactly once; the toggle menu item label matches `TimerPanel.getToggleText()`.
-- [ ] T017 [US2] `./gradlew test` green, then manual verification: start from the tray, let a phase change, confirm icon + tooltip track `PAIRING` → `PAUSE` → (after limit) `ENDED`; FR-009 satisfied — tooltip shows remaining time on demand.
+- [X] T014 [US2] Wire the toggle action in `src/main/java/de/itoast/pairingtimer/TrayStatusIndicator.java`: the popup's "Start/Stop timer" item invokes `TimerPanel.toggle()` (not duplicated logic — research.md R5), then refreshes icon, tooltip, and menu text from `TimerPanel.getToggleText()`/current state.
+- [X] T015 [US2] Wire the restore action in `TrayStatusIndicator.java`: the popup's "Show window" item invokes the injected restore callback (which calls `TimerFrame.restore()` per contract C6).
+- [X] T016 [US2] Extend `src/test/java/de/itoast/pairingtimer/TrayStatusIndicatorTest.java` for Story 2: activating the toggle invokes `TimerPanel.toggle()` exactly once and re-renders for the new derived state; activating restore invokes the restore callback exactly once; the toggle menu item label matches `TimerPanel.getToggleText()`.
+- [ ] T017 [US2] `./gradlew test` green, then manual verification: start from the tray, let a phase change, confirm icon + tooltip track `PAIRING` → `PAUSE` → (after limit) `ENDED`; FR-009 satisfied — tooltip shows remaining time on demand. *(Suite green incl. headless; the headless tests cover the full toggle/restore/tooltip/label logic. The visible-tray half cannot be verified on this GNOME/Wayland host — `SystemTray.isSupported()` is `false` — needs a manual check on macOS/Windows/xembed Linux.)*
 
 **Checkpoint**: Stories 1 + 2 complete. No behavior change on unsupported desktops (FR-007 still degrades silently).
 

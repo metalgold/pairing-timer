@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -187,6 +188,66 @@ public class TrayStatusIndicatorTest {
         // The label is read live from the panel — never a duplicated string.
         given(panel.getToggleText()).willReturn("Start timer");
         assertEquals("Start timer", indicator.menuEntries().get(0).label());
+    }
+
+    // ------------------------------------------------------------------
+    // Story 2 (T014/T016): toggle dispatches to the panel, restore fires the callback
+    // ------------------------------------------------------------------
+
+    @Test
+    public void toggleDispatchesPanelToggleOnceAndRerendersForNewState() {
+        // The panel's timer before the toggle: a running pairing session.
+        AngleTimer pairing = mock(PairingTimer.class);
+        given(pairing.isCancelled()).willReturn(false);
+        given(pairing.getSecondsLeft()).willReturn(360);
+        given(panel.getTimer()).willReturn(pairing);
+        given(panel.getToggleText()).willReturn("Stop timer");
+
+        // toggle() flips the panel to a running pause phase — the refresh
+        // inside handleToggle must re-resolve from the *new* timer instance
+        // (never cached, C7 I2) and render the pause glyph.
+        AngleTimer pause = mock(PauseTimer.class);
+        given(pause.isCancelled()).willReturn(false);
+        given(pause.getSecondsLeft()).willReturn(300);
+        doAnswer(invocation -> {
+            given(panel.getTimer()).willReturn(pause);
+            return null;
+        }).when(panel).toggle();
+
+        TrayIcon icon = mock(TrayIcon.class);
+        indicator.installIcon(icon);
+
+        AtomicInteger toggleCallbacks = new AtomicInteger();
+        indicator.setToggleRequested(toggleCallbacks::incrementAndGet);
+
+        assertEquals("Stop timer", indicator.menuEntries().get(0).label(),
+                "the toggle item label mirrors TimerPanel.getToggleText()");
+        indicator.menuEntries().get(0).action().run();
+
+        verify(panel, times(1)).toggle();
+        ArgumentCaptor<Image> image = ArgumentCaptor.forClass(Image.class);
+        verify(icon, times(1)).setImage(image.capture());
+        assertRenderedAs(image.getValue(), TimerState.PAUSE);
+        verify(icon, times(1)).setToolTip("5m");
+        assertEquals(1, toggleCallbacks.get(),
+                "the observational hook fires once, after the internal toggle");
+    }
+
+    @Test
+    public void restoreActionInvokesTheInjectedCallbackExactlyOnce() {
+        AtomicInteger restores = new AtomicInteger();
+        indicator.setRestoreRequested(restores::incrementAndGet);
+
+        indicator.menuEntries().get(1).action().run();
+
+        assertEquals(1, restores.get());
+    }
+
+    @Test
+    public void restoreWithoutCallbackIsASilentNoOp() {
+        // The indicator never assumes frame ownership: without an injected
+        // callback the restore item does nothing and never throws (T015).
+        assertDoesNotThrow(() -> indicator.menuEntries().get(1).action().run());
     }
 
     // ------------------------------------------------------------------
