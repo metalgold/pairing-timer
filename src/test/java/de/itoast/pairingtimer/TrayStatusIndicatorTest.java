@@ -166,6 +166,94 @@ public class TrayStatusIndicatorTest {
     }
 
     // ------------------------------------------------------------------
+    // C1 pixel mapping: HiDPI uiScale compensation (platform notes)
+    // ------------------------------------------------------------------
+
+    @Test
+    public void refreshRendersAtUiScaleCompensatedSize() {
+        // On a uiScale=2 desktop the JDK tray canvas blits the image through
+        // a 2× Graphics transform (IconCanvas.paint), so the indicator must
+        // render at size/2 for the host to receive exactly size×size device
+        // pixels — without the compensation the glyph lands magnified and
+        // clipped (observed live on this 192-DPI GNOME/XWayland host).
+        String previous = System.getProperty("sun.java2d.uiScale");
+        System.setProperty("sun.java2d.uiScale", "2");
+        try {
+            AngleTimer pairing = mock(PairingTimer.class);
+            given(pairing.isCancelled()).willReturn(false);
+            given(pairing.getSecondsLeft()).willReturn(360);
+            given(panel.getTimer()).willReturn(pairing);
+
+            TrayIcon icon = mock(TrayIcon.class);
+            indicator.installIcon(icon);
+
+            indicator.onStateChanged();
+
+            ArgumentCaptor<Image> images = ArgumentCaptor.forClass(Image.class);
+            verify(icon).setImage(images.capture());
+            BufferedImage rendered = (BufferedImage) images.getValue();
+            assertEquals(SIZE / 2, rendered.getWidth(), "uiScale=2 halves the render edge");
+            assertEquals(SIZE / 2, rendered.getHeight());
+            // Pixel-identity against the renderer at the compensated size:
+            // the indicator renders through TrayIconRenderer at that size,
+            // never a scaled-up copy of the full-size image.
+            BufferedImage expected = TrayIconRenderer.render(theme, TimerState.PAIRING, SIZE / 2);
+            int edge = SIZE / 2;
+            assertArrayEquals(
+                    expected.getRGB(0, 0, edge, edge, null, 0, edge),
+                    rendered.getRGB(0, 0, edge, edge, null, 0, edge));
+        } finally {
+            restoreUiScale(previous);
+        }
+    }
+
+    @Test
+    public void effectiveIconSizeCompensatesUiScaleAndStaysSane() {
+        // Direct rules for the compensation: size/uiScale with scale from
+        // sun.java2d.uiScale; missing/garbage/degenerate values fall back to
+        // 1 (rendering unchanged), and the result is never below 1 pixel.
+        String previous = System.getProperty("sun.java2d.uiScale");
+        try {
+            System.clearProperty("sun.java2d.uiScale");
+            assertEquals(16, TrayStatusIndicator.effectiveIconSize(16), "no property -> unchanged");
+
+            System.setProperty("sun.java2d.uiScale", "1");
+            assertEquals(16, TrayStatusIndicator.effectiveIconSize(16));
+
+            System.setProperty("sun.java2d.uiScale", "2");
+            assertEquals(8, TrayStatusIndicator.effectiveIconSize(16));
+
+            System.setProperty("sun.java2d.uiScale", "3");
+            assertEquals(5, TrayStatusIndicator.effectiveIconSize(16), "integer division, floor");
+
+            System.setProperty("sun.java2d.uiScale", " 4 ");
+            assertEquals(4, TrayStatusIndicator.effectiveIconSize(16), "surrounding whitespace tolerated");
+
+            System.setProperty("sun.java2d.uiScale", "0");
+            assertEquals(16, TrayStatusIndicator.effectiveIconSize(16), "scale below 1 -> 1");
+            System.setProperty("sun.java2d.uiScale", "-2");
+            assertEquals(16, TrayStatusIndicator.effectiveIconSize(16));
+            System.setProperty("sun.java2d.uiScale", "nonsense");
+            assertEquals(16, TrayStatusIndicator.effectiveIconSize(16), "unparsable -> 1");
+
+            System.setProperty("sun.java2d.uiScale", "8");
+            assertEquals(2, TrayStatusIndicator.effectiveIconSize(16));
+            assertEquals(1, TrayStatusIndicator.effectiveIconSize(1), "never below 1 pixel");
+        } finally {
+            restoreUiScale(previous);
+        }
+    }
+
+    /** Restores {@code sun.java2d.uiScale} to its pre-test state (null clears it). */
+    private static void restoreUiScale(String previous) {
+        if (previous == null) {
+            System.clearProperty("sun.java2d.uiScale");
+        } else {
+            System.setProperty("sun.java2d.uiScale", previous);
+        }
+    }
+
+    // ------------------------------------------------------------------
     // C1 popup: exactly three actions in order, toggle label mirrors the panel
     // ------------------------------------------------------------------
 

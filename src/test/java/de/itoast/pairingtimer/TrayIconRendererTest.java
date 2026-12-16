@@ -15,10 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Contract C4 (007 tray-status-area): square ARGB output with a transparent
- * background, positive-size rejection, the null-theme default accent, the
- * two bundled theme accents, four distinct state renderings, and purity
- * (C4 I1–I3).
+ * Contract C4 (007 tray-status-area): square ARGB output with an opaque dark
+ * tile background (C4 I2 platform note — XEmbed can never honor
+ * transparency), positive-size rejection, the null-theme default glyph, the
+ * two bundled theme glyph colors, glyph/tile contrast, four distinct state
+ * renderings, and purity (C4 I1–I3).
  *
  * <p>Headless-safe (Constitution IV): everything renders into offscreen
  * {@link BufferedImage}s — no Toolkit, no SystemTray, no display — the same
@@ -32,15 +33,34 @@ public class TrayIconRendererTest {
         return pixels;
     }
 
-    /** Fully opaque RGB of an accent, for center-pixel assertions. */
-    private static int opaque(Color accent) {
-        return (0xFF << 24) | (accent.getRGB() & 0x00FFFFFF);
+    /** Fully opaque RGB of a color, for center-pixel assertions. */
+    private static int opaque(Color color) {
+        return (0xFF << 24) | (color.getRGB() & 0x00FFFFFF);
     }
 
-    // --- C4: output shape, ARGB, transparent background --------------------
+    /** WCAG 2.x relative luminance of an sRGB channel triple. */
+    private static double luminance(int rgb) {
+        double[] lin = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double c = ((rgb >> (16 - 8 * i)) & 0xFF) / 255.0;
+            lin[i] = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    }
+
+    /** WCAG contrast ratio between two opaque sRGB colors. */
+    private static double contrast(Color a, Color b) {
+        double la = luminance(opaque(a));
+        double lb = luminance(opaque(b));
+        double lighter = Math.max(la, lb);
+        double darker = Math.min(la, lb);
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    // --- C4: output shape, ARGB, opaque tile background ---------------------
 
     @Test
-    public void renderProducesSquareArgbImageWithTransparentBackground() {
+    public void renderProducesSquareArgbImageWithOpaqueTileBackground() {
         for (TimerState state : TimerState.values()) {
             BufferedImage image = TrayIconRenderer.render(null, state, 16);
             assertNotNull(image, "render must never return null for " + state);
@@ -48,12 +68,26 @@ public class TrayIconRendererTest {
             assertEquals(16, image.getHeight(), "height must equal size");
             assertEquals(BufferedImage.TYPE_INT_ARGB, image.getType(),
                     "output must be ARGB for " + state);
-            // Corners stay transparent (C4 I2 — light/dark legibility).
+            // Corners carry the opaque dark tile (C4 I2 — XEmbed hosts fill
+            // the slot opaquely; transparency cannot survive the platform).
             for (int[] corner : new int[][]{{0, 0}, {15, 0}, {0, 15}, {15, 15}}) {
-                assertEquals(0, image.getRGB(corner[0], corner[1]) >>> 24,
-                        "corner pixel must be transparent for " + state);
+                assertEquals(opaque(TrayIconRenderer.TRAY_BACKGROUND),
+                        image.getRGB(corner[0], corner[1]),
+                        "corner pixel must be the opaque tile for " + state);
             }
         }
+    }
+
+    // --- C4 I2: glyph legibility on the tile --------------------------------
+
+    @Test
+    public void bothGlyphColorsContrastEnoughWithTheTileBackground() {
+        // FR-004 legibility floor: both lightened accents must stay clearly
+        // readable on the dark tile (WCAG AA for small text: 4.5:1).
+        assertTrue(contrast(TrayIconRenderer.CLASSIC_GLYPH, TrayIconRenderer.TRAY_BACKGROUND) >= 4.5,
+                "Classic glyph must contrast with the tile");
+        assertTrue(contrast(TrayIconRenderer.SWISS_GLYPH, TrayIconRenderer.TRAY_BACKGROUND) >= 4.5,
+                "Swiss glyph must contrast with the tile");
     }
 
     @Test
@@ -82,23 +116,33 @@ public class TrayIconRendererTest {
     // --- C4: theme awareness and the null-theme fallback ---------------------
 
     @Test
-    public void nullThemeFallsBackToDefaultAccentWithoutThrowing() {
+    public void glyphMappingCoversTheTwoBundledThemesAndUnknownInputs() {
+        assertEquals(TrayIconRenderer.SWISS_GLYPH, TrayIconRenderer.glyphFor(new SwissTheme()));
+        assertEquals(TrayIconRenderer.CLASSIC_GLYPH, TrayIconRenderer.glyphFor(new ClassicTheme()));
+        // Unknown/null themes mirror ThemeCatalog.resolve's tolerance.
+        assertEquals(TrayIconRenderer.CLASSIC_GLYPH, TrayIconRenderer.glyphFor(null));
+        assertEquals(TrayIconRenderer.CLASSIC_GLYPH,
+                TrayIconRenderer.glyphFor((g2, timer, bounds, remaining) -> { /* unknown theme */ }));
+    }
+
+    @Test
+    public void nullThemeFallsBackToDefaultGlyphWithoutThrowing() {
         BufferedImage image = TrayIconRenderer.render(null, TimerState.PAIRING, 16);
         assertNotNull(image);
-        // The dot's center pixel carries the default (Classic) accent.
-        assertEquals(opaque(TrayIconRenderer.CLASSIC_ACCENT), image.getRGB(8, 8));
+        // The dot's center pixel carries the default (Classic) glyph color.
+        assertEquals(opaque(TrayIconRenderer.CLASSIC_GLYPH), image.getRGB(8, 8));
     }
 
     @Test
-    public void classicThemeRendersWithTheClassicAccent() {
+    public void classicThemeRendersWithTheClassicGlyph() {
         BufferedImage image = TrayIconRenderer.render(new ClassicTheme(), TimerState.PAIRING, 16);
-        assertEquals(opaque(TrayIconRenderer.CLASSIC_ACCENT), image.getRGB(8, 8));
+        assertEquals(opaque(TrayIconRenderer.CLASSIC_GLYPH), image.getRGB(8, 8));
     }
 
     @Test
-    public void swissThemeRendersWithTheSwissAccent() {
+    public void swissThemeRendersWithTheSwissGlyph() {
         BufferedImage image = TrayIconRenderer.render(new SwissTheme(), TimerState.PAIRING, 16);
-        assertEquals(opaque(TrayIconRenderer.SWISS_ACCENT), image.getRGB(8, 8));
+        assertEquals(opaque(TrayIconRenderer.SWISS_GLYPH), image.getRGB(8, 8));
     }
 
     @Test
@@ -106,7 +150,7 @@ public class TrayIconRendererTest {
         BufferedImage classic = TrayIconRenderer.render(new ClassicTheme(), TimerState.PAIRING, 16);
         BufferedImage swiss = TrayIconRenderer.render(new SwissTheme(), TimerState.PAIRING, 16);
         assertTrue(!Arrays.equals(pixels(classic), pixels(swiss)),
-                "theme-aware rendering: Classic and Swiss accents must differ");
+                "theme-aware rendering: Classic and Swiss glyphs must differ");
     }
 
     // --- C4 I3: four distinct state renderings ------------------------------
