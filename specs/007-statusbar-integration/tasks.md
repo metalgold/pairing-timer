@@ -1,0 +1,200 @@
+---
+
+description: "Task list for feature 007-statusbar-integration"
+---
+
+# Tasks: OS Status Bar Integration
+
+**Input**: Design documents from `specs/007-statusbar-integration/`
+
+**Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
+
+**Tests**: Included — Constitution Principle IV gates every task on `./gradlew test` staying green.
+
+**Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story. The two call-site edits (`App`, `TimerFrame`) are split so Story 1 ships first (tray visible, state read-only), Story 2 adds the toggle/restore actions, Story 3 the tray-alive lifecycle.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: Can run in parallel (different files, no dependencies)
+- **[Story]**: Which user story this task belongs to (US1, US2, US3)
+- Include exact file paths in descriptions
+
+## Path Conventions
+
+Single-project Gradle layout: sources under `src/main/java/de/itoast/pairingtimer/` (package root — see research.md R2), tests under `src/test/java/de/itoast/pairingtimer/`. All new classes are headless-testable: they must not touch `SystemTray` except through the injected seam (`SystemTrayProbe`).
+
+---
+
+## Phase 1: Setup (shared groundwork)
+
+**Goal**: confirm the workspace is ready; no new files yet.
+
+- [ ] T000 [P] Branch is ready: working tree contains the untracked `specs/007-statusbar-integration/` delta only; `./gradlew test` is green on the starting revision.
+
+---
+
+## Phase 2: Foundational (blocking primitives)
+
+**Goal**: the five root-package classes that every story builds on — derived state, icon rendering, availability probe. No call-site edits yet, so the tray never appears until Phase 3.
+
+**Dependency note**: T004/T005/T006 (icon + probe + state plumbing) can be written in parallel; T007 (indicator composition) depends on all three.
+
+**Checkpoint**: all new code exists and is unit-tested; the application still starts and behaves exactly as before (no observable change).
+
+- [ ] T001 [P] Add `TimerState` enum with exactly the four states `STOPPED, PAIRING, PAUSE, ENDED` in `src/main/java/de/itoast/pairingtimer/TimerState.java` (data-model.md, Entity 2; no methods, plain enum).
+- [ ] T002 [P] Create the derived-state resolver in `src/main/java/de/itoast/pairingtimer/TimerStateResolver.java` implementing contract **C3** exactly: `resolve(AngleTimer, TimerConfiguration)` → `TimerState`; derivation order `ENDED` → `PAUSE` → `PAIRING` → `STOPPED`; `null` timer or `null` config returns `STOPPED`.
+- [ ] T003 [P] Add resolver unit tests in `src/test/java/de/itoast/pairingtimer/TimerStateResolverTest.java` covering all five contract rows: cancelled limited-pairing-session-reached → `ENDED`; `PauseTimer` not cancelled → `PAUSE`; `PairingTimer` not cancelled → `PAIRING`; everything else → `STOPPED`; null inputs → `STOPPED`. Use the existing `AngleTimer` fakes/mocks (research.md R3).
+- [ ] T004 [P] Create the icon renderer in `src/main/java/de/itoast/pairingtimer/TrayIconRenderer.java` implementing contract **C4** exactly: `render(Theme, TimerState, int size)` → `BufferedImage` (non-null; draws the theme's accent color on a transparent background; `size` > 0).
+- [ ] T005 [P] Add renderer unit tests in `src/test/java/de/itoast/pairingtimer/TrayIconRendererTest.java` using the `Graphics2D`-stub headless pattern from `TimerPanelTest.java`: non-null image at 16×16, transparent background, accent-colored pixels present, null theme → no exception.
+- [ ] T006 [P] Create the availability probe in `src/main/java/de/itoast/pairingtimer/SystemTrayProbe.java` implementing contract **C2** exactly: `static boolean available()` wrapping `SystemTray.isSupported() && SystemTray.getSystemTray() != null`; no exception escapes; no static tray creation.
+- [ ] T007 Compose the tray status indicator in `src/main/java/de/itoast/pairingtimer/TrayStatusIndicator.java` implementing contract **C1** exactly, with a constructor taking `(TimerPanel, Theme, java.util.function.BooleanSupplier availability, int size)` (injected availability — the seam that keeps unit tests headless): `start()` creates the `TrayIcon` (popup = start/restore/exit menu, tooltip = remaining time via `TimeUtil.remainingTimeToString`), `onStateChanged()` re-reads state through `TimerStateResolver` and re-renders the icon, `stop()` removes the icon and disposes it, `exitRequested`/`toggleRequested`/`restoreRequested` callbacks exposed for the caller. Icon tooltip/label must handle `TimeUtil.remainingTimeToString(0)` returning an empty string (data-model.md validation rule).
+- [ ] T008 Add indicator unit tests in `src/test/java/de/itoast/pairingtimer/TrayStatusIndicatorTest.java` driving the indicator through every contract C1 invariant with mocked `TrayIcon`/injected fake availability: unavailable → no icon, no exception; state change → icon re-rendered for the new state; popup contains the three actions; `stop()` removes the icon and is safe to call twice.
+
+**Checkpoint**: `./gradlew test` green; no production code path calls any new class yet.
+
+---
+
+## Phase 3: Story 1 — Presence in every status area (P1) 🎯
+
+**Goal**: after launch, an indicator with the current timer state is visible on macOS/Windows and on xembed-capable Linux; unsupported desktops stay silent per FR-007.
+
+**Dependency**: Phase 2 complete. `App.java` and `TimerFrame.java` edits happen here (both files are in this phase — do them sequentially, `TimerFrame` first since `App` depends on its new constructor parameter).
+
+**Independent test**: launch the app on any supported OS — the tray icon appears within a few seconds of the window; state is correct; closing is still exit-on-close (Story 3 changes this in Phase 5).
+
+- [ ] T009 [US1] Edit `src/main/java/de/itoast/pairingtimer/TimerFrame.java` per contract **C6**: add `restore()` (setVisible(true) + toFront() + setState(NORMAL)), accept an optional `TrayStatusIndicator` via the constructor, and replace `EXIT_ON_CLOSE` with `HIDE_ON_CLOSE` only when the indicator was created successfully; otherwise keep `EXIT_ON_CLOSE`. Do not change `setAlwaysOnTop(true)`, menus, or `notifyAboutConfigurationChange()`.
+- [ ] T010 [US1] Edit `src/main/java/de/itoast/pairingtimer/App.java` per contract **C6**: in `loadUIWith` (lines 20–29), after creating `TimerPanel`, probe availability via `SystemTrayProbe.available()`; when available, create the `TrayStatusIndicator` (current theme + current panel state) and pass it to `TimerFrame`; otherwise pass `null` and behave exactly as today. Register the panel's state-change listener (research.md R4 — the panel has no notification hook; contract C7) so the indicator's `onStateChanged()` runs after every `TimerPanel` transition. Keep the zero-arg launch path working (Principle V).
+- [ ] T011 [US1] Update the `TimerFrame` unit test(s) (if present under `src/test/java/de/itoast/pairingtimer/`) or add `TimerFrameTest.java` covering the C6 lifecycle: with a null indicator the frame closes on close (`EXIT_ON_CLOSE`); with an indicator, `restore()` makes the frame visible and normal; `notifyAboutConfigurationChange()` still calls `timerPanel.restart()`.
+- [ ] T012 [US1] Add `App`-level regression coverage: `src/test/java/de/itoast/pairingtimer/AppTest.java` asserting `TimerConfiguration.configure(args)` + the load path still resolves a theme and creates a panel without throwing when the availability supplier is faked unavailable (headless-safe; no `SystemTray` call).
+- [ ] T013 [US1] `./gradlew test` green, then run `./gradlew run` (or `./gradlew shadowJar && java -jar …`) manually on this workstation and verify FR-002: the indicator is visible and reflects the initial `STOPPED` state; clicking a state change updates the icon.
+
+**Checkpoint**: Story 1 is fully functional and testable independently of Stories 2–3.
+
+---
+
+## Phase 4: Story 2 — Tray indicator as a control (P2) 🎯
+
+**Goal**: the indicator can start/pause the timer and restore the window; full parity with `TimerPanel.toggle()`/`getToggleText()` (research.md R5).
+
+**Dependency**: Phase 3 complete. Touches `TrayStatusIndicator` (wire callbacks) + `TimerFrame`/`App` wiring only.
+
+**Independent test**: with the timer running, click the tray toggle → timer pauses and the icon switches to the pause appearance; click restore → the window comes to front.
+
+- [ ] T014 [US2] Wire the toggle action in `src/main/java/de/itoast/pairingtimer/TrayStatusIndicator.java`: the popup's "Start/Stop timer" item invokes `TimerPanel.toggle()` (not duplicated logic — research.md R5), then refreshes icon, tooltip, and menu text from `TimerPanel.getToggleText()`/current state.
+- [ ] T015 [US2] Wire the restore action in `TrayStatusIndicator.java`: the popup's "Show window" item invokes the injected restore callback (which calls `TimerFrame.restore()` per contract C6).
+- [ ] T016 [US2] Extend `src/test/java/de/itoast/pairingtimer/TrayStatusIndicatorTest.java` for Story 2: activating the toggle invokes `TimerPanel.toggle()` exactly once and re-renders for the new derived state; activating restore invokes the restore callback exactly once; the toggle menu item label matches `TimerPanel.getToggleText()`.
+- [ ] T017 [US2] `./gradlew test` green, then manual verification: start from the tray, let a phase change, confirm icon + tooltip track `PAIRING` → `PAUSE` → (after limit) `ENDED`; FR-009 satisfied — tooltip shows remaining time on demand.
+
+**Checkpoint**: Stories 1 + 2 complete. No behavior change on unsupported desktops (FR-007 still degrades silently).
+
+---
+
+## Phase 5: Story 3 — Lifecycle (P3) 🎯
+
+**Goal**: closing the main window keeps the app alive in the tray; exit only via the tray's exit action (FR-006).
+
+**Dependency**: Phase 4 complete. Touches `TimerFrame` (exit flow), `TrayStatusIndicator` (exit callback), and `App` (exit callback wiring).
+
+**Independent test**: close the window → the app keeps running in the tray; tray exit → icon disappears and the process exits.
+
+- [ ] T018 [US3] Edit `src/main/java/de/itoast/pairingtimer/TimerFrame.java` exit flow: when an indicator exists, the window-closing event hides the frame instead of disposing/exiting (the frame's close button is now a hide action); when no indicator exists, keep the original exit-on-close behavior (contract C6, FR-007 degradation path).
+- [ ] T019 [US3] Wire the tray exit action end-to-end: `TrayStatusIndicator`'s exit menu item triggers `stop()` (remove icon, dispose) followed by `System.exit(0)` via the exit callback — order per contract C5 (research.md R5: AWT EDT is non-daemon, so exit only after cleanup).
+- [ ] T020 [US3] Extend `src/test/java/de/itoast/pairingtimer/TrayStatusIndicatorTest.java` + `TimerFrameTest.java` for Story 3: exit callback removes the icon before exit; double-exit is safe (no double dispose); hidden-with-indicator frames do not exit on window close.
+- [ ] T021 [US3] `./gradlew test` green, then manual verification of FR-006: close window → app still in tray; tray exit → clean exit; on an unsupported desktop (e.g. headless X-less session) the close button still exits the process (FR-007).
+
+**Checkpoint**: all stories complete; feature is demoable.
+
+---
+
+## Phase 6: Polish & cross-cutting concerns
+
+**Goal**: packaging parity and final validation (FR-008, FR-010).
+
+- [ ] T022 [P] Verify FR-008: build the distributable (`./gradlew jpackage`-equivalent or the 005 workflow) and confirm tray behavior is identical to the plain-jar run on the target platform (no classpath-dependent tray registration).
+- [ ] T023 [P] Verify FR-010: end-of-phase audible signal unchanged — the sound still fires on transitions to `ENDED` after tray integration (no regression in `TimerPanel`/sound path).
+- [ ] T024 Run the full `./gradlew test` suite one last time and confirm zero failures; review the diff against plan.md's "5 new classes + two call-site edits" scope.
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (Phase 1)**: no dependencies — start immediately
+- **Foundational (Phase 2)**: blocks all stories (shared `TimerState`/resolver/renderer/probe)
+- **Story 1 (Phase 3)**: depends on Phase 2; delivers the visible-but-read-only indicator
+- **Story 2 (Phase 4)**: depends on Phase 3 (needs the indicator wired into the frame)
+- **Story 3 (Phase 5)**: depends on Phase 4 (needs the full action set before changing lifecycle)
+- **Polish (Phase 6)**: depends on all stories complete
+
+### User Story Dependencies
+
+- **Story 1 (P1)**: can start after Phase 2 — no other story dependency
+- **Stories 2 & 3 (P2/P3)**: strictly sequential (control actions → lifecycle). If parallelization is desired, Stories 2 and 3 touch overlapping files (`TimerFrame`, `TrayStatusIndicator`, tests) and MUST NOT run in parallel.
+
+### Within Each Story
+
+- Tests written before or alongside their implementation task (T002→T003, T004→T005 pattern)
+- Call-site edits (`TimerFrame` before `App`) are sequential by construction
+- Each task ends with `./gradlew test` green before the next begins
+
+### Parallel Opportunities
+
+- **Phase 2**: T001, T002, T004, T006 are independent files — all parallelizable; T007 depends on all four
+- **Phase 6**: T022 and T023 are independent verification tasks — parallelizable
+- Across phases: none (strict story order)
+
+---
+
+## Parallel Execution Examples
+
+### Phase 2
+
+```text
+T001 TimerState.java ─┐
+T002 TimerStateResolver.java ─┼─► T007 TrayStatusIndicator.java ─► T008
+T004 TrayIconRenderer.java   ─┤
+T006 SystemTrayProbe.java ────┘
+(+ T003, T005 test tasks alongside their implementations)
+```
+
+### Story 1 → Polish
+
+```text
+T009 TimerFrame ─► T010 App ─► T011/T012 tests ─► T013 manual check
+                                                      │
+                                              Phase 6: T022 ─┐
+                                                     T023 ───┴─► T024
+```
+
+---
+
+## Implementation Strategy
+
+### MVP First (Story 1 Only)
+
+1. Phase 1 Setup → Phase 2 Foundational
+2. Phase 3 Story 1 → validate the indicator appears and tracks state
+3. STOP HERE: a working, visible tray indicator with graceful degradation is shippable on its own
+
+### Incremental Delivery
+
+1. Setup + Foundational → foundation ready
+2. Story 1 → tray visible (read-only) → independent validation
+3. Story 2 → control actions → independent validation
+4. Story 3 → tray-alive lifecycle → independent validation
+5. Phase 6 → packaging parity + final gate
+
+### Commit Strategy
+
+- One commit per task group (Constitution Principle II — one logical change each): `feat(tray): derived state + renderer + probe`, `feat(tray): indicator visible in status area`, `feat(tray): toggle and restore actions`, `feat(tray): tray-alive lifecycle`
+- Spec artifacts land in a single `docs/spec: 007-statusbar-integration` commit on the feature branch (they are already complete)
+- Intended branch: `007-statusbar-integration` (create when starting implementation; do not create during planning)
+
+### Notes
+
+- [P] = different files, no dependency (parallel-safe)
+- [US1]/[US2]/[US3] = the user story being advanced
+- Each task ends with `./gradlew test` green (Constitution Principle IV)
+- `TimeUtil.remainingTimeToString` is package-private — every new class stays in `de.itoast.pairingtimer` (research.md R2)
+- `SystemTray` is touched only inside `SystemTrayProbe` and `TrayStatusIndicator` behind injected suppliers — keeps the headless test gate meaningful
