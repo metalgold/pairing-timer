@@ -17,17 +17,27 @@ import java.awt.event.ActionListener;
 public class TimerFrame extends JFrame implements ConfiguationChangeListener {
     private final TimerPanel timerPanel;
     private TimerConfiguration timerConfiguration;
+    /** The window actually shown to the user (the outer JFrame is never displayed). */
+    private final JFrame frame;
     private final ThemeCatalog themeCatalog = new ThemeCatalog();
     private final ThemeSettings themeSettings = ThemeSettings.forApp();
 
-    public TimerFrame(final TimerPanel timerPanel, TimerConfiguration timerConfiguration) throws HeadlessException {
+    /**
+     * @param indicator the tray status indicator, or {@code null} when the tray
+     *                  is unavailable (contract C6): with {@code null} — or an
+     *                  indicator that never made it into the tray — the frame
+     *                  keeps today's {@code EXIT_ON_CLOSE} behaviour (the
+     *                  FR-007 degradation path, invariant I1).
+     */
+    public TimerFrame(final TimerPanel timerPanel, TimerConfiguration timerConfiguration,
+                      TrayStatusIndicator indicator) throws HeadlessException {
         timerConfiguration.setConfiguationChangeListener(this);
         this.timerConfiguration = timerConfiguration;
-        JFrame frame = new JFrame("Pairing Timer");
+        this.frame = new JFrame("Pairing Timer");
         frame.setMinimumSize(new Dimension(400, 400));
         frame.getSize().setSize(400, 400);
         frame.setResizable(true);
-        frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+        frame.setDefaultCloseOperation(closeOperationFor(indicator));
         frame.setLayout(new BorderLayout());
         this.timerPanel = timerPanel;
         this.timerPanel.setSize(400, 400);
@@ -39,6 +49,38 @@ public class TimerFrame extends JFrame implements ConfiguationChangeListener {
         frame.setVisible(true);
         frame.setLocationRelativeTo(null);
         frame.setAlwaysOnTop(true);
+    }
+
+    /**
+     * Close operation per contract C6: {@code HIDE_ON_CLOSE} only when a tray
+     * indicator was created successfully (the app then lives on in the tray —
+     * Story 3, FR-006); otherwise the original {@code EXIT_ON_CLOSE}.
+     */
+    static int closeOperationFor(TrayStatusIndicator indicator) {
+        return indicator != null && indicator.isRunning()
+                ? WindowConstants.HIDE_ON_CLOSE
+                : WindowConstants.EXIT_ON_CLOSE;
+    }
+
+    /**
+     * Shows and focuses the main window again (contract C6, T015): the tray's
+     * "Show window" action targets this. The frame is hidden — not disposed —
+     * while the indicator keeps the app alive, and it is always-on-top, so all
+     * three steps are required for a reliable restore (research R5).
+     */
+    public void restore() {
+        frame.setVisible(true);
+        frame.toFront();
+        frame.setState(Frame.NORMAL);
+    }
+
+    /**
+     * The window shown to the user (package-private test seam: the close
+     * operation and {@link #restore()} act on it; production code never needs
+     * it — the app holds the {@code TimerFrame} reference).
+     */
+    JFrame window() {
+        return frame;
     }
 
     private void addMenuBarTo(JFrame frame) {
