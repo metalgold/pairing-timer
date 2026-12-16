@@ -1,0 +1,234 @@
+package de.itoast.pairingtimer;
+
+import de.itoast.pairingtimer.theme.ClassicTheme;
+import de.itoast.pairingtimer.theme.Theme;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.awt.Image;
+import java.awt.TrayIcon;
+import java.awt.image.BufferedImage;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+/**
+ * Contract C1/C5 tests for the tray status indicator (007 T008), driven
+ * entirely through the injected seams: a faked availability supplier, a
+ * mocked {@link TimerPanel}, and — for the refresh path — a mocked
+ * {@link TrayIcon} installed via the test seam. No test constructs a real
+ * AWT menu or tray component, so the whole suite runs headless
+ * (Constitution Principle IV).
+ *
+ * <p>The real tray registration itself ({@code SystemTray.add}/{@code remove})
+ * is inherently manual-verification only (T013/T021); headlessly, "stop()
+ * removes the icon" is verified as: state cleared, refresh disabled, and the
+ * call safe to repeat (C5 I1).</p>
+ */
+public class TrayStatusIndicatorTest {
+
+    private static final int SIZE = 20;
+
+    private final Theme theme = new ClassicTheme();
+
+    private TimerPanel panel;
+    private TrayStatusIndicator indicator;
+
+    @BeforeEach
+    public void setUp() {
+        panel = mock(TimerPanel.class);
+        given(panel.getTimerConfiguration()).willReturn(new TimerConfiguration());
+        // Default availability is false: a test that never overrides it can
+        // never reach the real SystemTray, even on a tray-capable host.
+        indicator = new TrayStatusIndicator(panel, theme, () -> false, SIZE);
+    }
+
+    // ------------------------------------------------------------------
+    // C1 creation: availability seam and silent degradation (FR-007, I2)
+    // ------------------------------------------------------------------
+
+    @Test
+    public void unavailableStartIsSilentNoOp() {
+        AtomicInteger availabilityCalls = new AtomicInteger();
+        TrayStatusIndicator unavailable = new TrayStatusIndicator(
+                panel, theme, () -> {
+                    availabilityCalls.incrementAndGet();
+                    return false;
+                }, SIZE);
+
+        assertDoesNotThrow(unavailable::start);
+        assertFalse(unavailable.isRunning(), "no icon may exist when unavailable");
+        assertEquals(1, availabilityCalls.get(), "availability must be consulted exactly once");
+
+        // No partial state: refresh and stop on a never-started indicator are no-ops.
+        assertDoesNotThrow(unavailable::onStateChanged);
+        assertDoesNotThrow(unavailable::stop);
+        assertFalse(unavailable.isRunning());
+    }
+
+    @Test
+    public void startDegradesSilentlyWhenIconCreationFails() {
+        // Any unexpected failure while building the icon (here: the state
+        // resolution throws) must degrade exactly like "unavailable": no icon,
+        // no exception, no partial state (C1/FR-007). Deterministic on every
+        // host — the failure happens before any AWT component or the real
+        // SystemTray is touched.
+        TimerPanel brokenPanel = mock(TimerPanel.class);
+        given(brokenPanel.getTimer()).willThrow(new IllegalStateException("boom"));
+        TrayStatusIndicator fragile = new TrayStatusIndicator(
+                brokenPanel, theme, () -> true, SIZE);
+
+        assertDoesNotThrow(fragile::start);
+        assertFalse(fragile.isRunning());
+    }
+
+    @Test
+    public void constructorRejectsNonPositiveSizeAndNullSeams() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new TrayStatusIndicator(panel, theme, () -> false, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TrayStatusIndicator(panel, theme, () -> false, -1));
+        assertThrows(NullPointerException.class,
+                () -> new TrayStatusIndicator(null, theme, () -> false, SIZE));
+        assertThrows(NullPointerException.class,
+                () -> new TrayStatusIndicator(panel, theme, null, SIZE));
+        // A null theme is tolerated by contract (C4: renderer default accent).
+        assertDoesNotThrow(() -> new TrayStatusIndicator(panel, null, () -> false, SIZE));
+    }
+
+    // ------------------------------------------------------------------
+    // C1 refresh: state change re-renders for the new state (I4, FR-002/003)
+    // ------------------------------------------------------------------
+
+    @Test
+    public void stateChangeRerendersIconAndTooltip() {
+        // Concrete-class mock: the resolver distinguishes PAIRING via
+        // `instanceof PairingTimer`, so an AngleTimer-interface mock would
+        // (correctly) resolve to STOPPED.
+        AngleTimer pairing = mock(PairingTimer.class);
+        given(pairing.isCancelled()).willReturn(false);
+        given(pairing.getSecondsLeft()).willReturn(360);
+        given(panel.getTimer()).willReturn(pairing);
+
+        TrayIcon icon = mock(TrayIcon.class);
+        indicator.installIcon(icon);
+
+        indicator.onStateChanged();
+        verify(icon).setToolTip("6m");
+
+        // resume() replaces the timer instance — the next refresh must
+        // re-resolve from the panel's *current* timer, never a cached one (I4).
+        AngleTimer pause = mock(PauseTimer.class);
+        given(pause.isCancelled()).willReturn(false);
+        given(pause.getSecondsLeft()).willReturn(300);
+        given(panel.getTimer()).willReturn(pause);
+
+        indicator.onStateChanged();
+        verify(icon).setToolTip("5m");
+
+        // One captor, one verification: Mockito accumulates captured values
+        // across verify calls, so reusing a captor would shift the indices.
+        ArgumentCaptor<Image> images = ArgumentCaptor.forClass(Image.class);
+        verify(icon, times(2)).setImage(images.capture());
+        assertRenderedAs(images.getAllValues().get(0), TimerState.PAIRING);
+        assertRenderedAs(images.getAllValues().get(1), TimerState.PAUSE);
+    }
+
+    @Test
+    public void tooltipAtZeroSecondsIsEmptyNeverNull() {
+        // TimeUtil formats 0 seconds to the empty string; the contract renders
+        // that as an empty tooltip — never "null", never a crash (C1).
+        AngleTimer ended = mock(AngleTimer.class);
+        given(ended.isCancelled()).willReturn(true);
+        given(ended.getSecondsLeft()).willReturn(0);
+        given(panel.getTimer()).willReturn(ended);
+
+        TrayIcon icon = mock(TrayIcon.class);
+        indicator.installIcon(icon);
+
+        indicator.onStateChanged();
+
+        verify(icon).setToolTip("");
+    }
+
+    // ------------------------------------------------------------------
+    // C1 popup: exactly three actions in order, toggle label mirrors the panel
+    // ------------------------------------------------------------------
+
+    @Test
+    public void popupHasExactlyThreeActionsInContractOrder() {
+        given(panel.getToggleText()).willReturn("Stop timer");
+
+        List<TrayStatusIndicator.MenuEntry> entries = indicator.menuEntries();
+
+        assertEquals(3, entries.size(), "exactly three actions — full menu parity is never added (I3)");
+        assertEquals("Stop timer", entries.get(0).label());
+        assertEquals("Show window", entries.get(1).label());
+        assertEquals("Exit", entries.get(2).label());
+    }
+
+    @Test
+    public void toggleLabelMirrorsPanelGetToggleText() {
+        given(panel.getToggleText()).willReturn("Stop timer");
+        assertEquals("Stop timer", indicator.menuEntries().get(0).label());
+
+        // The label is read live from the panel — never a duplicated string.
+        given(panel.getToggleText()).willReturn("Start timer");
+        assertEquals("Start timer", indicator.menuEntries().get(0).label());
+    }
+
+    // ------------------------------------------------------------------
+    // C5 lifecycle: stop() is idempotent and disables further refresh
+    // ------------------------------------------------------------------
+
+    @Test
+    public void stopIsIdempotentAndDisablesRefresh() {
+        TrayIcon icon = mock(TrayIcon.class);
+        indicator.installIcon(icon);
+        assertTrue(indicator.isRunning());
+
+        indicator.onStateChanged();
+        verify(icon).setImage(any());
+
+        indicator.stop();
+        assertFalse(indicator.isRunning());
+        assertDoesNotThrow(indicator::stop, "a second stop() must never throw (C5 I1)");
+
+        indicator.onStateChanged();
+        verify(icon, times(1)).setImage(any());
+        verify(icon, times(1)).setToolTip(any());
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    /**
+     * Asserts pixel-identity against the renderer's output for the given
+     * state — sound because {@link TrayIconRenderer#render} is pure (C4 I1).
+     */
+    private void assertRenderedAs(Image image, TimerState state) {
+        assertTrue(image instanceof BufferedImage, "icon image must be a BufferedImage");
+        BufferedImage expected = TrayIconRenderer.render(theme, state, SIZE);
+        BufferedImage actual = (BufferedImage) image;
+        int width = expected.getWidth();
+        int height = expected.getHeight();
+        assertEquals(width, actual.getWidth());
+        assertEquals(height, actual.getHeight());
+        assertArrayEquals(
+                expected.getRGB(0, 0, width, height, null, 0, width),
+                actual.getRGB(0, 0, width, height, null, 0, width));
+    }
+}
