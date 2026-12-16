@@ -63,15 +63,25 @@ public class App {
     }
 
     /**
-     * Tray action wiring (T014/T015): the toggle needs no caller — the
+     * Tray action wiring (T014/T015/T019): the toggle needs no caller — the
      * indicator delegates to {@link TimerPanel#toggle()} itself and refreshes
-     * from the panel (research R5) — so only the restore action is injected
-     * here, targeting the real window's {@link TimerFrame#restore()} (C6).
-     * Without an indicator there is no popup, hence nothing to wire.
+     * from the panel (research R5) — so only restore and exit are injected
+     * here. Restore targets the real window's {@link TimerFrame#restore()}
+     * (C6); exit terminates the process, but only after the indicator's own
+     * cleanup ran (C5: the exit item executes {@code stop()} — icon removal —
+     * to completion before this callback fires; the AWT EDT is non-daemon, so
+     * the process may only exit after cleanup, research R5). Without an
+     * indicator there is no popup, hence nothing to wire.
      */
     static void wireTrayActions(TrayStatusIndicator indicator, TimerFrame frame) {
+        wireTrayActions(indicator, frame, () -> System.exit(0));
+    }
+
+    /** The exit target is injectable so tests can wire a fake and exercise the full chain (T020). */
+    static void wireTrayActions(TrayStatusIndicator indicator, TimerFrame frame, Runnable exitAction) {
         if (indicator != null) {
             indicator.setRestoreRequested(frame::restore);
+            indicator.setExitRequested(exitAction);
         }
     }
 

@@ -10,6 +10,7 @@ import java.awt.Image;
 import java.awt.TrayIcon;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -270,6 +271,54 @@ public class TrayStatusIndicatorTest {
         indicator.onStateChanged();
         verify(icon, times(1)).setImage(any());
         verify(icon, times(1)).setToolTip(any());
+    }
+
+    // ------------------------------------------------------------------
+    // Story 3 (T020): exit runs stop() to completion before the callback
+    // ------------------------------------------------------------------
+
+    @Test
+    public void exitRemovesIconBeforeTheExitCallbackFires() {
+        // C5 ordering: the exit item runs stop() — icon removal, state
+        // cleared — to completion, and only then fires the exit callback
+        // (the app wires System.exit(0) there; research R5: the AWT EDT is
+        // non-daemon, so the process may only exit after cleanup).
+        TrayIcon icon = mock(TrayIcon.class);
+        indicator.installIcon(icon);
+        indicator.onStateChanged();
+        verify(icon, times(1)).setImage(any());
+
+        AtomicBoolean runningWhenCallbackFired = new AtomicBoolean(true);
+        AtomicBoolean callbackFired = new AtomicBoolean(false);
+        indicator.setExitRequested(() -> {
+            runningWhenCallbackFired.set(indicator.isRunning());
+            callbackFired.set(true);
+        });
+
+        indicator.menuEntries().get(2).action().run();
+
+        assertTrue(callbackFired.get(), "the exit item must fire the exit callback");
+        assertFalse(runningWhenCallbackFired.get(),
+                "stop() must have completed (state cleared) before the callback fires");
+        // After exit: refresh is disabled — the icon is never touched again.
+        indicator.onStateChanged();
+        verify(icon, times(1)).setImage(any());
+    }
+
+    @Test
+    public void doubleExitIsSafe() {
+        // C5 I1: repeated exits never throw and never double-dispose — the
+        // second stop() finds nothing left to remove.
+        AtomicInteger exits = new AtomicInteger();
+        indicator.setExitRequested(exits::incrementAndGet);
+        TrayIcon icon = mock(TrayIcon.class);
+        indicator.installIcon(icon);
+
+        assertDoesNotThrow(() -> indicator.menuEntries().get(2).action().run());
+        assertDoesNotThrow(() -> indicator.menuEntries().get(2).action().run());
+
+        assertEquals(2, exits.get());
+        assertFalse(indicator.isRunning());
     }
 
     // ------------------------------------------------------------------
