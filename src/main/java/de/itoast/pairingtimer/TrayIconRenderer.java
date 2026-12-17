@@ -8,7 +8,9 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
@@ -52,10 +54,14 @@ import java.awt.image.BufferedImage;
  *       inputs.</li>
  * </ul>
  *
- * <p><b>State glyphs</b> (C4 I3, FR-002/FR-004): four visually distinct
- * shapes — {@code STOPPED} a hollow ring, {@code PAIRING} a filled dot,
- * {@code PAUSE} two bars, {@code ENDED} a checkmark — legible at the
- * 16–20 px status-area sizes on light and dark appearances (C4 I2).</p>
+ * <p><b>State glyphs</b> (C4 I3, FR-002/FR-004): the resting states are
+ * static 007 shapes — {@code STOPPED} a hollow ring, {@code ENDED} a
+ * checkmark; the running states mirror the active theme's countdown at icon
+ * scale (008 C3): {@code PAIRING} the theme's progress presentation
+ * (Classic: track ring + filled wedge; Swiss: guide ring + live arc +
+ * hand), {@code PAUSE} the same presentation plus a tile-backed two-bar
+ * pause badge (C4) — legible at the 16–20 px status-area sizes on light and
+ * dark appearances (C4 I2).</p>
  */
 final class TrayIconRenderer {
 
@@ -138,7 +144,7 @@ final class TrayIconRenderer {
             g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL,
                     RenderingHints.VALUE_STROKE_PURE);
             g2.setColor(glyphFor(theme));
-            drawState(g2, effectiveState, size);
+            drawState(g2, theme, effectiveState, angleDegrees, size);
         } finally {
             g2.dispose();
         }
@@ -160,8 +166,15 @@ final class TrayIconRenderer {
         return CLASSIC_GLYPH;
     }
 
-    /** Draws the state glyph with the current graphics color (set by {@link #render}). */
-    private static void drawState(Graphics2D g2, TimerState state, int size) {
+    /**
+     * Draws the state glyph with the current graphics color (set by
+     * {@link #render} to the theme's glyph color). The running states mirror
+     * the theme's progress presentation (008 C3); the resting states keep
+     * their static 007 shapes, byte-identical and angle-independent
+     * (008 C1 I2, C4 I3).
+     */
+    private static void drawState(Graphics2D g2, Theme theme, TimerState state,
+                                  double angleDegrees, int size) {
         switch (state) {
             case STOPPED -> {
                 // Hollow ring — the "nothing running" outline.
@@ -171,21 +184,14 @@ final class TrayIconRenderer {
                 g2.draw(new Ellipse2D.Float(inset, inset, size - 2 * inset, size - 2 * inset));
             }
             case PAIRING -> {
-                // Filled dot — a pairing session is running.
-                float dotInset = size / 6f;
-                g2.fill(new Ellipse2D.Float(dotInset, dotInset,
-                        size - 2 * dotInset, size - 2 * dotInset));
+                // The theme's progress presentation — a pairing session runs.
+                drawProgress(g2, theme, angleDegrees, size);
             }
             case PAUSE -> {
-                // Two vertical bars — the classic pause glyph.
-                float barWidth = size / 5f;
-                float barHeight = size / 2f;
-                float gap = size / 6f;
-                float y = (size - barHeight) / 2f;
-                float leftX = size / 2f - gap / 2f - barWidth;
-                float rightX = size / 2f + gap / 2f;
-                g2.fill(new Rectangle2D.Float(leftX, y, barWidth, barHeight));
-                g2.fill(new Rectangle2D.Float(rightX, y, barWidth, barHeight));
+                // Same presentation (FR-001: pause counts down too) plus the
+                // two-bar badge (C4) so the two states never look alike.
+                drawProgress(g2, theme, angleDegrees, size);
+                drawPauseBadge(g2, glyphFor(theme), size);
             }
             case ENDED -> {
                 // Checkmark — the configured sequence completed.
@@ -198,5 +204,98 @@ final class TrayIconRenderer {
                 g2.draw(check);
             }
         }
+    }
+
+    /**
+     * The theme's progress presentation at icon scale (008 C3): the window's
+     * angle conventions kept exactly — 90° start (12 o'clock), clockwise
+     * sweep, one revolution per phase — with every coordinate a ratio of
+     * {@code size} and a 1 px minimum on every stroke/fill (C2 I1). The
+     * angle is used as-is, no clamping or normalization (C1). The geometry
+     * follows the same closed {@code instanceof} mapping as {@link
+     * #glyphFor(Theme)} (C3 I2); the theme classes' drawing code is never
+     * reused (C3 I4).
+     */
+    private static void drawProgress(Graphics2D g2, Theme theme, double angleDegrees, int size) {
+        if (theme instanceof SwissTheme) {
+            drawSwissProgress(g2, angleDegrees, size);
+        } else {
+            drawClassicProgress(g2, angleDegrees, size);
+        }
+    }
+
+    /**
+     * Classic: the pie's outline track ring plus the filled wedge — the
+     * exact {@code PiePainter.doDrawPie} shape language (90° start,
+     * {@code −angle} sweep, {@link Arc2D#PIE}). Angle 0 → ring only;
+     * angle 360 → full disc (C3 I3).
+     */
+    private static void drawClassicProgress(Graphics2D g2, double angleDegrees, int size) {
+        float inset = size / 8f;
+        float ringWidth = size - 2 * inset;
+        float trackStroke = Math.max(1f, size / 12f);
+        g2.setStroke(new BasicStroke(trackStroke));
+        g2.draw(new Ellipse2D.Double(inset, inset, ringWidth, ringWidth));
+        g2.fill(new Arc2D.Double(inset, inset, ringWidth, ringWidth,
+                90.0, -angleDegrees, Arc2D.PIE));
+    }
+
+    /**
+     * Swiss: guide ring, live arc and hand — the exact
+     * {@code SwissTheme.drawHand}/{@code drawProgress} mapping: angle 0
+     * rests at 12 o'clock, growing angle sweeps clockwise. The only
+     * intentional deviation from the window (C3): the dauphine kite is
+     * illegible at the 16 px floor, so the hand is a round-capped line,
+     * ≤ 0.30·size long, inside the guide ring.
+     */
+    private static void drawSwissProgress(Graphics2D g2, double angleDegrees, int size) {
+        float center = size / 2f;
+        float radius = 0.35f * size;
+        float guideStroke = Math.max(1f, size / 16f);
+        g2.setStroke(new BasicStroke(guideStroke));
+        g2.draw(new Ellipse2D.Double(center - radius, center - radius,
+                2 * radius, 2 * radius));
+
+        float progressStroke = Math.max(1f, size / 8f);
+        g2.setStroke(new BasicStroke(progressStroke));
+        g2.draw(new Arc2D.Double(center - radius, center - radius,
+                2 * radius, 2 * radius, 90.0, -angleDegrees, Arc2D.OPEN));
+
+        float handLength = 0.25f * size;
+        double radians = Math.toRadians(angleDegrees - 90.0);
+        g2.setStroke(new BasicStroke(progressStroke, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.draw(new Line2D.Double(center, center,
+                center + handLength * Math.cos(radians),
+                center + handLength * Math.sin(radians)));
+    }
+
+    /**
+     * The pause badge (008 C4): a compact two-bar glyph — 007's pause shape
+     * language (C4 I2) — on a tile-colored backing in the top-right corner.
+     * The backing separates the bars from the animation underneath so the
+     * badge stays readable at every angle, which is what makes PAIRING and
+     * PAUSE always pixel-different (C4 I1). Geometry is size-relative with
+     * 1 px clamps (C2 I1), keeping the bars legible at the 16 px floor.
+     * No new color: the backing is {@link #TRAY_BACKGROUND}, the bars the
+     * current glyph color.
+     */
+    private static void drawPauseBadge(Graphics2D g2, Color glyph, int size) {
+        float badgeSize = size * 0.42f;
+        // Top-right corner (screen coordinates: large x, small y) with a
+        // small margin so the tile frame stays visible (C4).
+        float insetX = size * 0.56f;
+        float insetY = size * 0.02f;
+        g2.setColor(TRAY_BACKGROUND);
+        g2.fill(new Rectangle2D.Double(insetX, insetY, badgeSize, badgeSize));
+
+        g2.setColor(glyph);
+        float barWidth = Math.max(1f, badgeSize / 4f);
+        float barHeight = badgeSize * 0.6f;
+        float gap = badgeSize * 0.2f;
+        float barsWidth = 2 * barWidth + gap;
+        float barX = insetX + (badgeSize - barsWidth) / 2f;
+        float barY = insetY + (badgeSize - barHeight) / 2f;
+        g2.fill(new Rectangle2D.Double(barX, barY, barWidth, barHeight));
+        g2.fill(new Rectangle2D.Double(barX + barWidth + gap, barY, barWidth, barHeight));
     }
 }
