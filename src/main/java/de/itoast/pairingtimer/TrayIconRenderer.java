@@ -90,11 +90,28 @@ final class TrayIconRenderer {
      * opaque {@link #TRAY_BACKGROUND} tile with the theme's lightened glyph
      * color on top (contract C4).
      *
+     * <p>The presentation is progress-aware (008 contract C1/C3): for
+     * {@link TimerState#PAIRING} and {@link TimerState#PAUSE},
+     * {@code angleDegrees} drives the theme-mirrored wedge/arc/hand geometry.
+     * For the resting states {@link TimerState#STOPPED} and
+     * {@link TimerState#ENDED} the angle is ignored — their 007 glyphs are
+     * static and byte-identical across any angle (008 contract C1 I2,
+     * FR-004).</p>
+     *
+     * <p>The renderer stays a pure function of its inputs (C4 I1): it never
+     * calls back into the timer — no {@code resume()}, no {@code cancel()},
+     * no field writes (C1 I3, FR-007).</p>
+     *
      * @param theme the app's current theme; {@code null} or unknown themes
      *              fall back to the Classic glyph and never throw (C4)
      * @param state the derived state to render; {@code null} renders the
      *              {@link TimerState#STOPPED} glyph (the resolver's own
      *              null fallback, C3)
+     * @param angleDegrees the current countdown angle in degrees, re-read
+     *              fresh per refresh from {@code AngleTimer.getAngle()}
+     *              (data-model Entity 1); meaningful only for
+     *              PAIRING/PAUSE, ignored for STOPPED/ENDED (C1 I2); used
+     *              as-is — Arc2D semantics, no clamping (C1)
      * @param size  the image edge length in pixels; must be positive —
      *              a non-positive size is rejected with an
      *              {@link IllegalArgumentException}, never a silent 0×0
@@ -104,7 +121,7 @@ final class TrayIconRenderer {
      *         identical inputs (C4 I1)
      * @throws IllegalArgumentException if {@code size} is not positive
      */
-    static BufferedImage render(Theme theme, TimerState state, int size) {
+    static BufferedImage render(Theme theme, TimerState state, double angleDegrees, int size) {
         if (size <= 0) {
             throw new IllegalArgumentException(
                     "Tray icon size must be positive, got: " + size);

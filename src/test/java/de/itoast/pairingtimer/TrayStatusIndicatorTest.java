@@ -182,6 +182,7 @@ public class TrayStatusIndicatorTest {
             AngleTimer pairing = mock(PairingTimer.class);
             given(pairing.isCancelled()).willReturn(false);
             given(pairing.getSecondsLeft()).willReturn(360);
+            given(pairing.getAngle()).willReturn(137.5);
             given(panel.getTimer()).willReturn(pairing);
 
             TrayIcon icon = mock(TrayIcon.class);
@@ -197,7 +198,7 @@ public class TrayStatusIndicatorTest {
             // Pixel-identity against the renderer at the compensated size:
             // the indicator renders through TrayIconRenderer at that size,
             // never a scaled-up copy of the full-size image.
-            BufferedImage expected = TrayIconRenderer.render(theme, TimerState.PAIRING, SIZE / 2);
+            BufferedImage expected = TrayIconRenderer.render(theme, TimerState.PAIRING, 137.5, SIZE / 2);
             int edge = SIZE / 2;
             assertArrayEquals(
                     expected.getRGB(0, 0, edge, edge, null, 0, edge),
@@ -416,10 +417,15 @@ public class TrayStatusIndicatorTest {
     /**
      * Asserts pixel-identity against the renderer's output for the given
      * state — sound because {@link TrayIconRenderer#render} is pure (C4 I1).
+     *
+     * <p>The mocked timers of the calling tests leave {@code getAngle()} at
+     * its interface default (0.0), which is the angle the indicator reads
+     * fresh per refresh (008 data-model Entity 1); the expected image is
+     * rendered at that same angle.</p>
      */
     private void assertRenderedAs(Image image, TimerState state) {
         assertTrue(image instanceof BufferedImage, "icon image must be a BufferedImage");
-        BufferedImage expected = TrayIconRenderer.render(theme, state, SIZE);
+        BufferedImage expected = TrayIconRenderer.render(theme, state, 0.0, SIZE);
         BufferedImage actual = (BufferedImage) image;
         int width = expected.getWidth();
         int height = expected.getHeight();

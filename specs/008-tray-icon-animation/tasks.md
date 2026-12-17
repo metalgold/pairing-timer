@@ -29,7 +29,7 @@ Single-project Gradle layout. The feature modifies exactly three production file
 
 **Goal**: confirm the workspace is ready; no production files yet.
 
-- [ ] T001 [P] Branch is ready: create/check out `008-tray-icon-animation` (artifacts currently sit uncommitted on `main`); working tree contains the `specs/008-tray-icon-animation/` delta only; `./gradlew test` is green on the starting revision.
+- [X] T001 [P] Branch is ready: create/check out `008-tray-icon-animation` (artifacts currently sit uncommitted on `main`); working tree contains the `specs/008-tray-icon-animation/` delta only; `./gradlew test` is green on the starting revision.
 
 ---
 
@@ -41,9 +41,9 @@ Single-project Gradle layout. The feature modifies exactly three production file
 
 **Checkpoint**: seam changed, `./gradlew test` green, zero observable difference from 007.
 
-- [ ] T002 Change the render seam in `src/main/java/de/itoast/pairingtimer/TrayIconRenderer.java` per contract **C1**: `render(Theme, TimerState, double angleDegrees, int size)` replaces the three-argument form (removed, no overload — C1 I4). Retain all 007 tolerances verbatim: null state → STOPPED glyph, null/unknown theme → Classic glyph, non-positive `size` → `IllegalArgumentException`. STOPPED/ENDED branches stay byte-identical to the 007 resting glyphs and must not vary with `angleDegrees` (C1 I2). The `angleDegrees` parameter is accepted but unused in this phase; the renderer never calls back into the timer (C1 I3, FR-007).
-- [ ] T003 Update `src/test/java/de/itoast/pairingtimer/TrayIconRendererTest.java` to the four-argument seam (existing 007 assertions preserved unchanged in meaning), and add angle-independence coverage: for STOPPED and ENDED, two distinct angle values (e.g. 0 and 200) yield byte-identical images (C1 I2).
-- [ ] T004 Update the two render call sites in `src/main/java/de/itoast/pairingtimer/TrayStatusIndicator.java` (`start()` and `onStateChanged()`) to pass the angle read fresh per refresh — `panel.getTimer().getAngle()` at call time, never cached, no icon-side state of any kind (data-model.md Entity 1 "value"/"no icon-side state"; contract **C8** I2, FR-010 drift-freedom is structural from here on). No other indicator change in this phase. `./gradlew test` green with pixel-identical output to 007.
+- [X] T002 Change the render seam in `src/main/java/de/itoast/pairingtimer/TrayIconRenderer.java` per contract **C1**: `render(Theme, TimerState, double angleDegrees, int size)` replaces the three-argument form (removed, no overload — C1 I4). Retain all 007 tolerances verbatim: null state → STOPPED glyph, null/unknown theme → Classic glyph, non-positive `size` → `IllegalArgumentException`. STOPPED/ENDED branches stay byte-identical to the 007 resting glyphs and must not vary with `angleDegrees` (C1 I2). The `angleDegrees` parameter is accepted but unused in this phase; the renderer never calls back into the timer (C1 I3, FR-007).
+- [X] T003 Update `src/test/java/de/itoast/pairingtimer/TrayIconRendererTest.java` to the four-argument seam (existing 007 assertions preserved unchanged in meaning), and add angle-independence coverage: for STOPPED and ENDED, two distinct angle values (e.g. 0 and 200) yield byte-identical images (C1 I2).
+- [X] T004 Update the two render call sites in `src/main/java/de/itoast/pairingtimer/TrayStatusIndicator.java` (`start()` and `onStateChanged()`) to pass the angle read fresh per refresh — `panel.getTimer().getAngle()` at call time, never cached, no icon-side state of any kind (data-model.md Entity 1 "value"/"no icon-side state"; contract **C8** I2, FR-010 drift-freedom is structural from here on). No other indicator change in this phase. `./gradlew test` green with pixel-identical output to 007.
 
 **Checkpoint**: foundation ready — user-story work can begin.
 

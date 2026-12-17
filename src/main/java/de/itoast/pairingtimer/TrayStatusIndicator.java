@@ -133,7 +133,7 @@ public class TrayStatusIndicator {
         }
         try {
             TimerState state = resolveState();
-            BufferedImage image = TrayIconRenderer.render(theme, state, effectiveIconSize(size));
+            BufferedImage image = TrayIconRenderer.render(theme, state, angleDegrees(), effectiveIconSize(size));
             PopupMenu popup = buildPopupMenu();
             TrayIcon icon = new TrayIcon(image, tooltipFor(), popup);
             // Pixel mapping (contract C1, platform notes): two JDK behaviors
@@ -194,7 +194,8 @@ public class TrayStatusIndicator {
 
     /**
      * Push-based refresh: re-resolves the state from the panel's current timer
-     * object (never cached — I4), re-renders the icon, and refreshes tooltip
+     * object (never cached — I4), re-reads the countdown angle fresh (data-model
+     * Entity 1 — no icon-side state), re-renders the icon, and refreshes tooltip
      * and toggle label. Invoked on every timer transition (user toggle,
      * automatic phase change, restart, configuration change). Does nothing
      * when the indicator is not running.
@@ -209,7 +210,7 @@ public class TrayStatusIndicator {
         if (!running) {
             return;
         }
-        trayIcon.setImage(TrayIconRenderer.render(theme, resolveState(), effectiveIconSize(size)));
+        trayIcon.setImage(TrayIconRenderer.render(theme, resolveState(), angleDegrees(), effectiveIconSize(size)));
         trayIcon.setToolTip(tooltipFor());
         syncToggleLabel();
     }
@@ -320,6 +321,18 @@ public class TrayStatusIndicator {
     /** Re-resolves from the panel's current timer + configuration — never cached (C7 I2, C1 I4). */
     private TimerState resolveState() {
         return TimerStateResolver.resolve(panel.getTimer(), panel.getTimerConfiguration());
+    }
+
+    /**
+     * The countdown angle, re-read fresh from the panel's current timer on
+     * every refresh (data-model Entity 1 — never cached; there is no
+     * icon-side animation state, contract C8 I2, so drift is structurally
+     * impossible). A {@code null} timer resolves to STOPPED (contract C3),
+     * whose resting glyph ignores the angle anyway — 0.0 is passed there.
+     */
+    private double angleDegrees() {
+        AngleTimer timer = panel.getTimer();
+        return timer == null ? 0.0 : timer.getAngle();
     }
 
     /**
