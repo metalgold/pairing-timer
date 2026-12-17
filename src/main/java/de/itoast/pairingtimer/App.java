@@ -88,17 +88,18 @@ public class App {
     /**
      * The guarded tray wiring (contract C6): {@code null} when the availability
      * seam says {@code false} — no indicator, no tray contact, app behaves as
-     * today (FR-007). When available, the indicator is created with the
-     * panel's current theme and started; a failed start degrades to a
-     * non-running indicator (the indicator's own silent no-op), which
-     * {@code TimerFrame.closeOperationFor} still treats as "no tray".
+     * today (FR-007). When available, the indicator is created for the panel
+     * and started; a failed start degrades to a non-running indicator (the
+     * indicator's own silent no-op), which {@code TimerFrame.closeOperationFor}
+     * still treats as "no tray". The panel's theme is read fresh on every
+     * refresh (008 C5), so no theme is passed here.
      */
     static TrayStatusIndicator createTrayIndicator(TimerPanel panel, BooleanSupplier availability) {
         if (!availability.getAsBoolean()) {
             return null;
         }
         TrayStatusIndicator indicator =
-                new TrayStatusIndicator(panel, panel.getTheme(), availability, TRAY_ICON_SIZE);
+                new TrayStatusIndicator(panel, availability, TRAY_ICON_SIZE);
         indicator.start();
         return indicator;
     }

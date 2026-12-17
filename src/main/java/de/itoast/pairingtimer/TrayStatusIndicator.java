@@ -1,7 +1,5 @@
 package de.itoast.pairingtimer;
 
-import de.itoast.pairingtimer.theme.Theme;
-
 import java.awt.AWTException;
 import java.awt.MenuItem;
 import java.awt.PopupMenu;
@@ -50,11 +48,12 @@ import java.util.function.BooleanSupplier;
  * <p>Updates are push-based (C7, research R4): {@link #onStateChanged()}
  * re-resolves the state from the panel's <em>current</em> timer object (the
  * state is never cached — {@code resume()} replaces the instance, I4),
- * re-renders the icon, and refreshes tooltip and toggle label. Nothing is
- * ever scheduled or polled: once the sequence reaches {@link TimerState#ENDED}
- * the timer stops ticking, so no further refresh work happens on its own —
- * and a call that does arrive (e.g. after a restart) still re-resolves, so
- * the indicator can never drift out of sync.</p>
+ * re-reads the <em>current</em> theme (008 C5 — a mid-run switch rides this
+ * same path), re-renders the icon, and refreshes tooltip and toggle label.
+ * Nothing is ever scheduled or polled: once the sequence reaches
+ * {@link TimerState#ENDED} the timer stops ticking, so no further refresh
+ * work happens on its own — and a call that does arrive (e.g. after a
+ * restart) still re-resolves, so the indicator can never drift out of sync.</p>
  *
  * <p>Tooltip (FR-009, C1): the current remaining time via
  * {@link TimeUtil#remainingTimeToString(int)}, read fresh on every refresh.
@@ -75,8 +74,6 @@ public class TrayStatusIndicator {
     static final String EXIT_LABEL = "Exit";
 
     private final TimerPanel panel;
-    /** Nullable on purpose: {@link TrayIconRenderer} falls back to a default accent (C4). */
-    private final Theme theme;
     private final BooleanSupplier availability;
     private final int size;
 
@@ -96,16 +93,14 @@ public class TrayStatusIndicator {
 
     /**
      * @param panel        the timer panel whose state the indicator mirrors (never mutated directly)
-     * @param theme        the active rendering theme; {@code null} falls back to the renderer's default accent
      * @param availability the injected availability seam (C2 probe in production); {@code false} degrades
      *                     every indicator action to a silent no-op (FR-007)
      * @param size         the icon edge length in pixels; must be positive
      * @throws IllegalArgumentException if {@code size} is not positive
      * @throws NullPointerException     if {@code panel} or {@code availability} is {@code null}
      */
-    public TrayStatusIndicator(TimerPanel panel, Theme theme, BooleanSupplier availability, int size) {
+    public TrayStatusIndicator(TimerPanel panel, BooleanSupplier availability, int size) {
         this.panel = Objects.requireNonNull(panel, "panel");
-        this.theme = theme;
         this.availability = Objects.requireNonNull(availability, "availability");
         if (size <= 0) {
             throw new IllegalArgumentException("icon size must be positive, got " + size);
@@ -133,7 +128,8 @@ public class TrayStatusIndicator {
         }
         try {
             TimerState state = resolveState();
-            BufferedImage image = TrayIconRenderer.render(theme, state, angleDegrees(), effectiveIconSize(size));
+            BufferedImage image = TrayIconRenderer.render(panel.getTheme(), state, angleDegrees(),
+                    effectiveIconSize(size));
             PopupMenu popup = buildPopupMenu();
             TrayIcon icon = new TrayIcon(image, tooltipFor(), popup);
             // Pixel mapping (contract C1, platform notes): two JDK behaviors
@@ -194,11 +190,12 @@ public class TrayStatusIndicator {
 
     /**
      * Push-based refresh: re-resolves the state from the panel's current timer
-     * object (never cached — I4), re-reads the countdown angle fresh (data-model
-     * Entity 1 — no icon-side state), re-renders the icon, and refreshes tooltip
-     * and toggle label. Invoked on every timer transition (user toggle,
-     * automatic phase change, restart, configuration change). Does nothing
-     * when the indicator is not running.
+     * object (never cached — I4), re-reads the active theme and the countdown
+     * angle fresh (data-model Entity 2 / Entity 1 — nothing that can go stale
+     * exists, contract C5 I1), re-renders the icon, and refreshes tooltip and
+     * toggle label. Invoked on every timer transition (user toggle, automatic
+     * phase change, restart, configuration change — and, via the repaint hook,
+     * every theme switch). Does nothing when the indicator is not running.
      *
      * <p>Nothing is scheduled or polled: after {@link TimerState#ENDED} the
      * timer stops ticking, so no refresh work happens on its own (C7); a call
@@ -210,7 +207,8 @@ public class TrayStatusIndicator {
         if (!running) {
             return;
         }
-        trayIcon.setImage(TrayIconRenderer.render(theme, resolveState(), angleDegrees(), effectiveIconSize(size)));
+        trayIcon.setImage(TrayIconRenderer.render(panel.getTheme(), resolveState(), angleDegrees(),
+                effectiveIconSize(size)));
         trayIcon.setToolTip(tooltipFor());
         syncToggleLabel();
     }

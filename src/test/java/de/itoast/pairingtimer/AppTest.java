@@ -135,7 +135,7 @@ class AppTest {
         TimerPanel panel = new TimerPanel(configuration);
         TimerFrame frame = new TimerFrame(panel, configuration, null);
         TrayStatusIndicator indicator =
-                new TrayStatusIndicator(panel, panel.getTheme(), () -> false, App.TRAY_ICON_SIZE);
+                new TrayStatusIndicator(panel, () -> false, App.TRAY_ICON_SIZE);
         indicator.installIcon(mock(TrayIcon.class));
         App.wireTrayActions(indicator, frame);
 
@@ -159,7 +159,7 @@ class AppTest {
         TimerPanel panel = new TimerPanel(configuration);
         TimerFrame frame = new TimerFrame(panel, configuration, null);
         TrayStatusIndicator indicator =
-                new TrayStatusIndicator(panel, panel.getTheme(), () -> false, App.TRAY_ICON_SIZE);
+                new TrayStatusIndicator(panel, () -> false, App.TRAY_ICON_SIZE);
         TrayIcon icon = mock(TrayIcon.class);
         indicator.installIcon(icon);
         indicator.onStateChanged();
