@@ -202,13 +202,25 @@ public class TrayStatusIndicator {
      * that does arrive still re-resolves, so a restart after ENDED is reflected.
      * Callers off the EDT should dispatch via {@code SwingUtilities.invokeLater}
      * (the app's repaint hook does — T010).</p>
+     *
+     * <p>The image update is guarded (008 C7): a platform {@link TrayIcon}
+     * that rejects frequent {@code setImage} calls with a {@link
+     * RuntimeException} keeps the <em>previous</em> icon — no user-visible
+     * error, no EDT crash — while the tooltip and toggle label stay in sync.
+     * This extends 007's silent-degradation pattern from creation time
+     * ({@link #start()}) to refresh time.</p>
      */
     public void onStateChanged() {
         if (!running) {
             return;
         }
-        trayIcon.setImage(TrayIconRenderer.render(panel.getTheme(), resolveState(), angleDegrees(),
-                effectiveIconSize(size)));
+        try {
+            trayIcon.setImage(TrayIconRenderer.render(panel.getTheme(), resolveState(), angleDegrees(),
+                    effectiveIconSize(size)));
+        } catch (RuntimeException e) {
+            // Passive/active degradation (C7 I1/I2): the host kept the
+            // previous image — nothing to do, nothing to report.
+        }
         trayIcon.setToolTip(tooltipFor());
         syncToggleLabel();
     }

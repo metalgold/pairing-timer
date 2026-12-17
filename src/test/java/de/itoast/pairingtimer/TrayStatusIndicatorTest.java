@@ -14,11 +14,14 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -263,6 +266,112 @@ public class TrayStatusIndicatorTest {
                         fallback.getRGB(0, 0, SIZE, SIZE, null, 0, SIZE),
                         swiss.getRGB(0, 0, SIZE, SIZE, null, 0, SIZE)),
                 "the null-theme fallback must render the Classic default, not Swiss");
+    }
+
+    // ------------------------------------------------------------------
+    // C7 (008 T013): active degradation — a throwing setImage keeps the
+    // previous icon; C8 I3: clean stop after ENDED and stop()
+    // ------------------------------------------------------------------
+
+    @Test
+    public void throwingSetImageKeepsThePreviousIconAndTheIndicatorFunctional() {
+        // C7 I1/I2: a status-area host that rejects frequent setImage calls
+        // throws a RuntimeException. The guard in onStateChanged() must
+        // neither propagate it nor break the indicator: the previous image
+        // stays installed and the tooltip keeps syncing.
+        AngleTimer pairing = mock(PairingTimer.class);
+        given(pairing.isCancelled()).willReturn(false);
+        given(pairing.getSecondsLeft()).willReturn(360);
+        given(panel.getTimer()).willReturn(pairing);
+
+        // The host accepts the first image, then rejects every update.
+        AtomicReference<Image> installed = new AtomicReference<>();
+        TrayIcon icon = mock(TrayIcon.class);
+        doAnswer(invocation -> {
+            if (installed.get() == null) {
+                installed.set(invocation.getArgument(0));
+                return null;
+            }
+            throw new IllegalStateException("host rejects frequent setImage calls");
+        }).when(icon).setImage(any());
+        indicator.installIcon(icon);
+
+        indicator.onStateChanged();
+        Image first = installed.get();
+        assertNotNull(first, "the initial image must install");
+
+        // Every later refresh hits the throwing host — none may propagate
+        // or replace the installed image.
+        for (int i = 0; i < 5; i++) {
+            assertDoesNotThrow(indicator::onStateChanged);
+        }
+        assertSame(first, installed.get(), "the previous icon must stay installed (C7 I1)");
+        assertTrue(indicator.isRunning(), "the indicator must stay functional (C7 I1)");
+
+        // Degradation is invisible, but the rest of the refresh keeps
+        // working: the tooltip stays in sync through every rejection.
+        verify(icon, times(6)).setToolTip("6m");
+    }
+
+    @Test
+    public void afterEndedTransitionIconUpdatesComeToAnEnd() {
+        // C8 I3 / FR-009 / SC-008: the ENDED transition is the last
+        // legitimate update — the timer stops ticking by itself and nothing
+        // is scheduled (C6 I1), so no further icon work can happen on its
+        // own. A hidden scheduler or animation loop would betray itself
+        // with extra setImage calls in the observation window.
+        TimerConfiguration configuration =
+                new TimerConfiguration(new String[]{"600", "300", "4", "1"});
+        configuration.incrementPairingSessionCount();
+        given(panel.getTimerConfiguration()).willReturn(configuration);
+
+        AngleTimer finished = mock(AngleTimer.class);
+        given(finished.isCancelled()).willReturn(true);
+        given(finished.getSecondsLeft()).willReturn(0);
+        given(panel.getTimer()).willReturn(finished);
+
+        TrayIcon icon = mock(TrayIcon.class);
+        indicator.installIcon(icon);
+
+        indicator.onStateChanged();
+        ArgumentCaptor<Image> images = ArgumentCaptor.forClass(Image.class);
+        verify(icon, times(1)).setImage(images.capture());
+        assertRenderedAs(images.getValue(), TimerState.ENDED);
+
+        try {
+            Thread.sleep(150);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        verify(icon, times(1)).setImage(any());
+        verify(icon, times(1)).setToolTip(any());
+    }
+
+    @Test
+    public void afterStopEndedSessionProducesNoFurtherUpdates() {
+        // The combination: a session that ended, then the user exits — after
+        // stop() the running flag is false, so even a late onStateChanged()
+        // call (restart, stray repaint) can never touch the icon again
+        // (C8 I3, FR-009).
+        TimerConfiguration configuration =
+                new TimerConfiguration(new String[]{"600", "300", "4", "1"});
+        configuration.incrementPairingSessionCount();
+        given(panel.getTimerConfiguration()).willReturn(configuration);
+
+        AngleTimer finished = mock(AngleTimer.class);
+        given(finished.isCancelled()).willReturn(true);
+        given(finished.getSecondsLeft()).willReturn(0);
+        given(panel.getTimer()).willReturn(finished);
+
+        TrayIcon icon = mock(TrayIcon.class);
+        indicator.installIcon(icon);
+
+        indicator.onStateChanged();
+        indicator.stop();
+        assertFalse(indicator.isRunning());
+
+        indicator.onStateChanged();
+        verify(icon, times(1)).setImage(any());
     }
 
     // ------------------------------------------------------------------
