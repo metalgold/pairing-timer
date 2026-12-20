@@ -75,7 +75,9 @@ and one platform; uniquely named within the run.
   successful run (SC-004).
 - Artifact names are unique within the run (upload-artifact v4+ contract) so the
   three never collide (spec edge case).
-- A failed run yields zero artifacts (SC-002).
+- A failed job yields zero artifacts; the run is flagged `failure` and never
+  counts as verified (SC-002, per-job gating C2). Healthy sibling jobs still
+  publish their own artifacts (C7 job independence).
 - No `secrets.*` is used to store or publish an artifact (FR-007).
 
 ## Entity 4: Platform Distribution (the binary's form)

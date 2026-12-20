@@ -52,7 +52,7 @@ run and downloading the binary produced for each of the three platforms.
 **Acceptance Scenarios**:
 
 1. **Given** a successful pipeline run, **When** the maintainer views the run, **Then** a downloadable binary is available for each of the three platforms (macOS, Windows, Linux).
-2. **Given** a failed pipeline run, **When** the maintainer views the run, **Then** no binary is available for download.
+2. **Given** a failed pipeline run, **When** the maintainer views the run, **Then** the run is flagged as failed and the failed platform's job yields no downloadable binary (per-job gating, SC-002/C2; healthy sibling jobs still publish per FR-003 job independence).
 3. **Given** a binary downloaded for a given platform, **When** the user runs it on a machine of that platform, **Then** the application starts and functions as expected.
 
 ---
@@ -170,8 +170,11 @@ a successful run.
 - **SC-001**: 100% of pushes to main and pull requests targeting main receive
   automatic verification on all three platforms (macOS, Windows, Linux).
 - **SC-002**: 100% of changes with a failing test or a broken build on any of
-  the three platforms are flagged as pipeline failures; no such change yields a
-  downloadable binary.
+  the three platforms are flagged as pipeline failures; the failed platform's
+  job yields no downloadable artifact, and no failed run ever counts as a
+  verified build. Upload gating is per-job (`if: success()`, contracts C2/C7):
+  healthy sibling jobs still publish their own artifacts (FR-003 job
+  independence).
 - **SC-003**: A complete three-platform verification run finishes in under 15
   minutes on average (parallel platform jobs), so feedback arrives while the
   developer is still working.

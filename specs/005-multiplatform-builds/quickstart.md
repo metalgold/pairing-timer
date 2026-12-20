@@ -70,8 +70,10 @@ private JRE. This proves the new task before spending CI minutes.
    point the Linux existence check at a wrong path, or break the Linux task).
 2. Push and observe: **only** the affected job fails; the other two still report
    their own results; the overall run is `failure` (FR-003).
-3. Confirm **no** artifacts are downloadable from the failed run (SC-002,
-   upload gated `if: success()`).
+3. Confirm the failed job produced **no** artifact (SC-002: per-job
+   `if: success()` gating, C2) — healthy sibling jobs still publish their own
+   artifacts per C7 job independence; the run itself is `failure` and never
+   counts as verified. (Observed in run 49486561455.)
 4. Revert the break; the next run is green again.
 
 ## 5. Concurrency + timeout behavior (FR-008, FR-009)
@@ -103,7 +105,7 @@ private JRE. This proves the new task before spending CI minutes.
 | Three jobs run on push/PR | ✅ macOS + Windows + Linux, parallel, each reported |
 | Runtime | < 15 min (SC-003) |
 | Artifacts on success | exactly 3, uniquely named, downloadable (SC-004) |
-| Artifacts on failure | 0 (SC-002) |
+| Artifacts on failure | failed job: 0; run flagged failure (SC-002, per-job C2; siblings publish per C7) |
 | Launcher per platform | `.app` / `.exe` / `bin/` executable, each self-contained (FR-005) |
 | One platform broken | that job fails, run fails, others still report (FR-003, SC-005) |
 | Secrets | none (FR-007) |

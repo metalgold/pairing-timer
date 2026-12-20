@@ -59,7 +59,7 @@ steps:
   - run: ./gradlew build     # FR-002 + FR-003 (committed wrapper; full test suite)
   - run: <platform packaging task + output-existence check>   # FR-004/FR-005, R5
   - uses: actions/upload-artifact@v7
-    if: success()            # SC-002: no artifact on failure
+    if: success()            # SC-002/C2: failed job uploads nothing (per-job gate)
     with:
       name: pairing-timer-<platform>   # unique per job (R4)
       path: current/PairingTimer

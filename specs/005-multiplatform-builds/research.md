@@ -94,8 +94,10 @@ check, uploads its distribution with `actions/upload-artifact@v7`:
 | windows | `pairing-timer-windows` | `current/PairingTimer` |
 | linux | `pairing-timer-linux` | `current/PairingTimer` |
 
-Upload is gated `if: success()` so failed runs produce no downloadable binary
-(US2 scenario 2, SC-002). `upload-artifact` zips the directory automatically;
+Upload is gated `if: success()` per job, so a failed platform's job produces no
+downloadable artifact and a failed run never counts as verified (US2 scenario 2,
+SC-002); healthy sibling jobs still publish per C7 job independence.
+`upload-artifact` zips the directory automatically;
 no manual zip step is required. Names are unique within the run (required by
 upload-artifact v4+ semantics), so the three outputs never collide (spec edge
 case).
