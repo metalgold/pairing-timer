@@ -60,8 +60,8 @@ wall-clock time; per-job `timeout-minutes: 15` (FR-009).
 **Constraints**: Zero secrets (FR-007, fork PRs must work); zero runtime
 dependencies (Principle II); no installer tooling (jpackage `app-image` type
 only — no WiX, no pkgbuild/dpkg/rpm); artifacts delivered as run artifacts, not
-formal releases (spec assumption); default branch is `master` (documented
-deviation from the 004 contract, per user decision).
+formal releases (spec assumption); default branch is `main` (repo migrated
+master → main, 2026-12; trigger conforms to the 004/005 contract C2).
 
 **Scale/Scope**: ~30 source files, one Gradle module, three CI jobs, three
 uploaded artifacts per successful run.

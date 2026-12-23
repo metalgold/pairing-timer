@@ -22,7 +22,7 @@ contracts/gradle-task-contract.md (G1–G8), data-model.md.
 - Parse the workflow YAML (e.g.
   `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"`)
   and eyeball against ci-workflow C1–C7:
-  - triggers = push:master + pull_request only;
+  - triggers = push:main + pull_request only;
   - three jobs (`macos`, `windows`, `linux`), each `timeout-minutes: 15`;
   - setup-java temurin 25 with `cache: gradle`;
   - `./gradlew build` then a platform packaging task + existence check per job;

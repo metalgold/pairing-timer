@@ -16,8 +16,8 @@ One execution of the workflow for one reference (a push or a pull request).
 | Attribute | Type / Source | Notes |
 |-----------|---------------|-------|
 | `run.id` | GitHub-generated | Unique per run; scopes the three artifacts. |
-| `reference` | `github.ref` | e.g. `refs/heads/master`, `refs/pull/12/merge`. |
-| `trigger` | `push` \| `pull_request` | FR-001: exactly these two, targets the default branch (`master`). |
+| `reference` | `github.ref` | e.g. `refs/heads/main`, `refs/pull/12/merge`. |
+| `trigger` | `push` \| `pull_request` | FR-001: exactly these two, targets the default branch (`main`). |
 | `result` | `success` \| `failure` \| `cancelled` | FR-003: failure if **any** platform job fails. |
 | `started_at` / `completed_at` | GitHub-generated | Duration feeds SC-003 (< 15 min). |
 | `jobs` | set of Platform Job | Exactly three (macOS, Windows, Linux); see Entity 2. |

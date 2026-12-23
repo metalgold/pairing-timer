@@ -55,7 +55,7 @@ installation:
   (launcher; app jar under `lib/app/`, bundled runtime under `lib/runtime/`)
 
 CI (`.github/workflows/ci.yml`) builds, tests, and packages all three
-platforms on every push to `master` and pull request, and attaches the
+platforms on every push to `main` and pull request, and attaches the
 resulting distributions to the run as the artifacts
 `pairing-timer-macos`, `pairing-timer-windows`, and `pairing-timer-linux`.
 

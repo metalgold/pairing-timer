@@ -104,7 +104,7 @@ packaging is a regression (amended 2026-12-15, v3.0.0: Linux added).
   gate is part of the project's history.
 - Continuous integration (features 004/005): GitHub Actions
   (`.github/workflows/ci.yml`) runs the full test suite and build on
-  every push to `master` (the repo's default branch) and on every pull
+  every push to `main` (the repo's default branch) and on every pull
   request, in three parallel jobs (macOS, Windows, Linux). Each job
   also packages its platform's app-image (`packageMacApp`,
   `packageWindowsApp`, `packageLinuxApp`), verifies the output exists,
@@ -140,9 +140,21 @@ default, the constitution wins unless amended here first.
   `build.gradle.kts`, is the authoritative source for stack, workflow,
   and launch behavior.
 
-**Version**: 3.1.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-16
+**Version**: 3.1.1 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-23
 
 ## Amendment Record
+
+### v3.1.1 (2026-12-23) — PATCH: default branch renamed master → main
+
+The repository's default branch was migrated from `master` to `main`
+(2026-12); the `master` branch no longer exists on the remote. The
+Development Workflow CI bullet and the ci.yml push trigger are updated to
+reference `main`, restoring conformance with contract C2 (which specified
+`main` from the start; the `master` trigger was a documented deviation that
+the migration has now superseded). No principle, platform guarantee, or
+workflow behavior changed — trigger semantics (push to the default branch +
+every pull request) are identical; only the branch name is corrected. This
+is a factual/wording fix (PATCH).
 
 ### v3.1.0 (2026-12-16) — MINOR: CI workflow guidance in Development Workflow
 

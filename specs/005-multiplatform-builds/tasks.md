@@ -66,7 +66,7 @@ amendment, and the Linux job cannot exist without `packageLinuxApp`.
 
 ## Phase 3: User Story 1 — Three-Platform Test/Build Pipeline (Priority: P1) 🎯 MVP
 
-**Goal**: Every push to `master` and every PR builds and tests on macOS,
+**Goal**: Every push to `main` and every PR builds and tests on macOS,
 Windows, and Linux in parallel; any job failure fails the run.
 
 **Independent test criteria**: A run triggered on a branch shows three jobs

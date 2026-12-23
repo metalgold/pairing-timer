@@ -20,7 +20,7 @@ and the per-platform packaging + artifact-upload behavior for all three jobs.
 ```yaml
 on:
   push:
-    branches: [master]   # repo default branch is master (documented deviation from 004 contract C2)
+    branches: [main]     # contract C2: default branch (repo migrated master → main, 2026-12)
   pull_request:
 ```
 

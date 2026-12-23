@@ -192,8 +192,8 @@ a successful run.
 - GitHub is the hosting platform and the pipeline is implemented with its
   built-in CI service; the user's request names GitHub explicitly. This feature
   extends the existing pipeline rather than replacing it.
-- The repository's default branch is `master` (as configured in the current
-  pipeline); the triggers target that branch and pull requests targeting it.
+- The repository's default branch is `main` (migrated from `master` in
+  2026-12); the triggers target that branch and pull requests targeting it.
 - "Binaries" means a native, self-contained distribution per platform (macOS app
   bundle, Windows app-image, Linux package), per the resolved FR-005. Each run's
   output for a platform is that platform's distribution, not a single shared

@@ -8,7 +8,7 @@ name: CI
 
 on:
   push:
-    branches: [master] # deviation from contract C2 ([main]); repo default branch is master per user decision
+    branches: [main] # contract C2: default branch (repo migrated master → main, 2026-12)
   pull_request:
 
 concurrency:
